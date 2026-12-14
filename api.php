@@ -1,0 +1,416 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/lib/Env.php';
+require_once __DIR__ . '/lib/TasksCatalog.php';
+require_once __DIR__ . '/lib/GoogleDriveService.php';
+
+Env::load(__DIR__ . '/.env');
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+
+const DEFAULT_CHUNK_SIZE = 5242880; // 5 MB (20 * 256 KB — exact multiple of 256 KB for Google Drive)
+const DATA_DIR = __DIR__ . '/data';
+const SESSIONS_DIR = DATA_DIR . '/sessions';
+const SUBMISSIONS_FILE = DATA_DIR . '/submissions.jsonl';
+const LOCAL_STORAGE_DIR = __DIR__ . '/storage';
+
+function jsonResponse(array $data, int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function readJsonBody(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function slugify(string $value, string $fallback = 'item'): string
+{
+    $slug = strtolower(trim($value));
+    $slug = preg_replace('/[^a-z0-9]+/', '-', $slug) ?? '';
+    $slug = trim($slug, '-');
+    return $slug !== '' ? substr($slug, 0, 64) : $fallback;
+}
+
+function generateUuidV4(): string
+{
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
+
+function ensureDir(string $dir): void
+{
+    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+        throw new RuntimeException("Unable to create directory: {$dir}");
+    }
+}
+
+function formatDuration(int $seconds): string
+{
+    $h = intdiv($seconds, 3600);
+    $m = intdiv($seconds % 3600, 60);
+    $s = $seconds % 60;
+    if ($h > 0) {
+        return sprintf('%02d:%02d:%02d', $h, $m, $s);
+    }
+    return sprintf('%02d:%02d', $m, $s);
+}
+
+function createDriveClient(): GoogleDriveService
+{
+    return new GoogleDriveService(
+        Env::get('GOOGLE_CLIENT_ID'),
+        Env::get('GOOGLE_CLIENT_SECRET'),
+        Env::get('GOOGLE_REFRESH_TOKEN'),
+        Env::get('GOOGLE_DRIVE_ROOT_FOLDER_ID'),
+    );
+}
+
+function detectBrowserOrigin(): string
+{
+    $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+    if ($origin !== '') {
+        return $origin;
+    }
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    return $host !== '' ? "{$scheme}://{$host}" : Env::get('APP_URL');
+}
+
+function notifyGoogleSheets(array $record): void
+{
+    $webhook = trim(Env::get('GOOGLE_SHEETS_WEBHOOK_URL'));
+    if ($webhook === '') {
+        return;
+    }
+
+    $ch = curl_init($webhook);
+    if ($ch === false) {
+        return;
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_CONNECTTIMEOUT => 3,
+    ]);
+    @curl_exec($ch);
+    curl_close($ch);
+}
+
+$action = (string) ($_GET['action'] ?? '');
+
+try {
+    if ($action === 'tasks' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        jsonResponse([
+            'categories' => TasksCatalog::all(),
+        ]);
+    }
+
+    if ($action === 'init' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+
+        $fullName = trim((string) ($body['full_name'] ?? ''));
+        $taskName = trim((string) ($body['task_name'] ?? ''));
+        $durationText = trim((string) ($body['duration_text'] ?? ''));
+        $durationSeconds = (int) ($body['duration_seconds'] ?? 0);
+        $filename = trim((string) ($body['filename'] ?? 'video.mp4'));
+        $contentType = trim((string) ($body['content_type'] ?? 'video/mp4'));
+        $totalBytes = (int) ($body['total_bytes'] ?? 0);
+
+        if ($fullName === '' || mb_strlen($fullName) > 120) {
+            jsonResponse(['error' => 'Nama lengkap wajib diisi (maks 120 karakter).'], 422);
+        }
+        if (!TasksCatalog::isValidTask($taskName)) {
+            jsonResponse(['error' => 'Aktivitas/Task tidak valid. Pilih dari daftar.'], 422);
+        }
+        if ($totalBytes <= 0 || $totalBytes > 10 * 1024 * 1024 * 1024) {
+            jsonResponse(['error' => 'Ukuran file tidak valid (maks 10 GB).'], 422);
+        }
+
+        $chunkSize = DEFAULT_CHUNK_SIZE;
+        $totalParts = (int) ceil($totalBytes / $chunkSize);
+
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', '3gp'], true)) {
+            $ext = 'mp4';
+        }
+        if (!str_starts_with($contentType, 'video/')) {
+            $contentType = 'video/mp4';
+        }
+
+        $dateFolder = gmdate('Y-m-d');
+        $taskSlug = slugify($taskName, 'task');
+        $nameSlug = slugify($fullName, 'contributor');
+        $sessionId = generateUuidV4();
+        $shortId = substr(str_replace('-', '', $sessionId), 0, 8);
+        $cleanFilename = "{$nameSlug}_{$shortId}.{$ext}";
+        $taskCategory = TasksCatalog::findCategory($taskName) ?? 'General';
+
+        $drive = createDriveClient();
+        ensureDir(SESSIONS_DIR);
+
+        if ($drive->isConfigured()) {
+            $rootId = $drive->getRootFolderId() !== '' ? $drive->getRootFolderId() : null;
+            $categoryFolderId = $drive->ensureFolder($taskCategory, $rootId);
+            $taskFolderId = $drive->ensureFolder($taskName, $categoryFolderId);
+
+            $resumableUri = $drive->createResumableUpload(
+                $cleanFilename,
+                $contentType,
+                $totalBytes,
+                $taskFolderId,
+                detectBrowserOrigin()
+            );
+
+            $session = [
+                'id' => $sessionId,
+                'driver' => 'gdrive_resumable',
+                'status' => 'uploading',
+                'created_at' => gmdate('c'),
+                'full_name' => $fullName,
+                'task_category' => $taskCategory,
+                'task_name' => $taskName,
+                'duration_seconds' => max(0, $durationSeconds),
+                'duration_text' => $durationText !== '' ? $durationText : formatDuration(max(0, $durationSeconds)),
+                'original_filename' => $filename,
+                'drive_filename' => $cleanFilename,
+                'drive_folder_path' => "{$taskCategory}/{$taskName}",
+                'content_type' => $contentType,
+                'total_bytes' => $totalBytes,
+                'chunk_size' => $chunkSize,
+                'total_parts' => $totalParts,
+            ];
+
+            file_put_contents(
+                SESSIONS_DIR . "/{$sessionId}.json",
+                json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            );
+
+            jsonResponse([
+                'upload_session_id' => $sessionId,
+                'driver' => 'gdrive_resumable',
+                'resumable_uri' => $resumableUri,
+                'chunk_size' => $chunkSize,
+                'total_parts' => $totalParts,
+                'drive_filename' => $cleanFilename,
+            ]);
+        }
+
+        // Local fallback when Google Drive credentials are not yet configured
+        $objectKey = "fasttrack/{$dateFolder}/{$taskSlug}/{$cleanFilename}";
+        $session = [
+            'id' => $sessionId,
+            'driver' => 'server_chunks',
+            'status' => 'uploading',
+            'created_at' => gmdate('c'),
+            'full_name' => $fullName,
+            'task_category' => $taskCategory,
+            'task_name' => $taskName,
+            'duration_seconds' => max(0, $durationSeconds),
+            'duration_text' => $durationText !== '' ? $durationText : formatDuration(max(0, $durationSeconds)),
+            'original_filename' => $filename,
+            'drive_filename' => $cleanFilename,
+            'object_key' => $objectKey,
+            'content_type' => $contentType,
+            'total_bytes' => $totalBytes,
+            'chunk_size' => $chunkSize,
+            'total_parts' => $totalParts,
+        ];
+
+        file_put_contents(
+            SESSIONS_DIR . "/{$sessionId}.json",
+            json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        );
+
+        jsonResponse([
+            'upload_session_id' => $sessionId,
+            'driver' => 'server_chunks',
+            'chunk_size' => $chunkSize,
+            'total_parts' => $totalParts,
+        ]);
+    }
+
+    if ($action === 'upload_part' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $sessionId = trim((string) ($_POST['upload_session_id'] ?? ''));
+        $partNumber = (int) ($_POST['part_number'] ?? 0);
+
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            jsonResponse(['error' => 'Invalid session ID.'], 422);
+        }
+        $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
+        if (!is_file($sessionFile)) {
+            jsonResponse(['error' => 'Upload session not found.'], 404);
+        }
+
+        $session = json_decode((string) file_get_contents($sessionFile), true);
+        if (!is_array($session) || ($session['driver'] ?? '') !== 'server_chunks' || ($session['status'] ?? '') !== 'uploading') {
+            jsonResponse(['error' => 'Upload session is not active for server chunks.'], 422);
+        }
+        if ($partNumber < 1 || $partNumber > (int) $session['total_parts']) {
+            jsonResponse(['error' => 'Part number out of range.'], 422);
+        }
+        if (!isset($_FILES['chunk']) || $_FILES['chunk']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['error' => 'Chunk upload failed.'], 422);
+        }
+
+        $chunkDir = LOCAL_STORAGE_DIR . "/chunks/{$sessionId}";
+        ensureDir($chunkDir);
+        $target = "{$chunkDir}/part_{$partNumber}.part";
+        if (!move_uploaded_file($_FILES['chunk']['tmp_name'], $target)) {
+            jsonResponse(['error' => 'Cannot save uploaded chunk.'], 500);
+        }
+
+        jsonResponse(['part_number' => $partNumber]);
+    }
+
+    if ($action === 'complete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
+        $driveFileId = trim((string) ($body['drive_file_id'] ?? ''));
+        $driveWebViewLink = trim((string) ($body['drive_web_view_link'] ?? ''));
+
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            jsonResponse(['error' => 'Invalid session ID.'], 422);
+        }
+        $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
+        if (!is_file($sessionFile)) {
+            jsonResponse(['error' => 'Upload session not found.'], 404);
+        }
+
+        $session = json_decode((string) file_get_contents($sessionFile), true);
+        if (!is_array($session) || ($session['status'] ?? '') !== 'uploading') {
+            jsonResponse(['error' => 'Upload session already completed or inactive.'], 422);
+        }
+
+        if ($session['driver'] === 'gdrive_resumable') {
+            if ($driveFileId === '') {
+                jsonResponse(['error' => 'Missing Google Drive file ID.'], 422);
+            }
+            if ($driveWebViewLink === '') {
+                $driveWebViewLink = "https://drive.google.com/file/d/{$driveFileId}/view";
+            }
+        } else {
+            $chunkDir = LOCAL_STORAGE_DIR . "/chunks/{$sessionId}";
+            $destPath = LOCAL_STORAGE_DIR . '/' . $session['object_key'];
+            ensureDir(dirname($destPath));
+
+            $out = fopen($destPath, 'wb');
+            if ($out === false) {
+                jsonResponse(['error' => 'Cannot create destination file.'], 500);
+            }
+
+            for ($i = 1; $i <= (int) $session['total_parts']; $i++) {
+                $partPath = "{$chunkDir}/part_{$i}.part";
+                if (!is_file($partPath)) {
+                    fclose($out);
+                    jsonResponse(['error' => "Missing chunk part {$i}."], 422);
+                }
+                $in = fopen($partPath, 'rb');
+                if ($in !== false) {
+                    stream_copy_to_stream($in, $out);
+                    fclose($in);
+                }
+                @unlink($partPath);
+            }
+            fclose($out);
+            @rmdir($chunkDir);
+        }
+
+        $session['status'] = 'completed';
+        $session['completed_at'] = gmdate('c');
+        $session['drive_file_id'] = $driveFileId;
+        $session['drive_url'] = $driveWebViewLink;
+        file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+        $record = [
+            'id' => $session['id'],
+            'created_at' => $session['completed_at'],
+            'full_name' => $session['full_name'],
+            'task_category' => $session['task_category'],
+            'task_name' => $session['task_name'],
+            'duration_seconds' => $session['duration_seconds'],
+            'duration_text' => $session['duration_text'],
+            'total_bytes' => $session['total_bytes'],
+            'original_filename' => $session['original_filename'],
+            'drive_filename' => $session['drive_filename'] ?? $session['original_filename'],
+            'drive_file_id' => $driveFileId,
+            'drive_url' => $driveWebViewLink !== '' ? $driveWebViewLink : ('storage/' . ltrim((string) ($session['object_key'] ?? ''), '/')),
+            'driver' => $session['driver'],
+        ];
+
+        ensureDir(DATA_DIR);
+        file_put_contents(
+            SUBMISSIONS_FILE,
+            json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
+            FILE_APPEND | LOCK_EX
+        );
+
+        notifyGoogleSheets($record);
+
+        jsonResponse([
+            'ok' => true,
+            'submission' => $record,
+        ]);
+    }
+
+    if ($action === 'abort' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
+
+        if (preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
+            if (is_file($sessionFile)) {
+                $session = json_decode((string) file_get_contents($sessionFile), true);
+                if (is_array($session) && ($session['status'] ?? '') === 'uploading') {
+                    $session['status'] = 'aborted';
+                    file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                }
+            }
+        }
+
+        jsonResponse(['ok' => true]);
+    }
+
+    if ($action === 'submissions' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? $_GET['pin'] ?? '');
+        if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
+            jsonResponse(['error' => 'PIN admin salah.'], 401);
+        }
+
+        $items = [];
+        if (is_file(SUBMISSIONS_FILE)) {
+            $lines = file(SUBMISSIONS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+            foreach (array_reverse($lines) as $line) {
+                $row = json_decode($line, true);
+                if (is_array($row)) {
+                    $row['preview_url'] = $row['drive_url'] ?? ('storage/' . ltrim((string) ($row['object_key'] ?? ''), '/'));
+                    $items[] = $row;
+                }
+            }
+        }
+
+        jsonResponse(['submissions' => $items]);
+    }
+
+    jsonResponse(['error' => 'Endpoint not found.'], 404);
+} catch (Throwable $e) {
+    jsonResponse(['error' => $e->getMessage()], 500);
+}

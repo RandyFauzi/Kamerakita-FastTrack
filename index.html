@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Project FastTrack — KameraKita</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            fredoka: ['Fredoka', 'sans-serif'],
+            figtree: ['Figtree', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              subtle: '#f0f9ff',
+              primary: '#0284c7',
+              dark: '#075985',
+              icon: '#0369a1',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f0f9ff;
+      color: #404040;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-primary-gradient {
+      background-image: linear-gradient(151.94deg, rgb(2, 132, 199) 59.79%, rgb(255, 255, 255) 205.43%);
+    }
+    .btn-primary-gradient:hover:not(:disabled) {
+      filter: brightness(0.96);
+    }
+    .btn-primary-gradient:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    /* Custom thin scrollbar for task dropdown */
+    .task-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .task-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden flex flex-col items-center justify-end sm:justify-center sm:py-8">
+
+  <!-- Decorative Aura Background (from Figma 41:2403) -->
+  <div class="pointer-events-none fixed inset-x-0 top-[-60px] flex justify-center z-0">
+    <img src="assets/bg-aura.png" alt="" class="w-[376px] h-[376px] sm:w-[460px] sm:h-[460px] object-cover opacity-90" />
+  </div>
+
+  <!-- Main Container -->
+  <main class="relative z-10 w-full max-w-[430px] flex flex-col items-center mt-12 sm:mt-0">
+
+    <!-- Mascot Overlapping Card (from Figma 41:2414) -->
+    <div class="w-[166px] h-[121px] mb-[-9px] z-20 pointer-events-none select-none">
+      <img src="assets/mascot.png" alt="Maskot KameraKita" class="w-full h-full object-cover" />
+    </div>
+
+    <!-- Form Card (from Figma 41:2415) -->
+    <div class="w-full bg-white border border-[#e7e7e7] rounded-t-[24px] sm:rounded-[24px] shadow-[2px_2px_7.55px_rgba(0,0,0,0.08)] px-4 sm:px-6 pt-6 pb-8 z-10">
+
+      <!-- Brand & Title Header -->
+      <div class="flex flex-col items-center gap-3 mb-6">
+        <div class="flex items-center gap-1.5">
+          <div class="w-[34px] h-[32px] flex items-center justify-center">
+            <img src="assets/logo-mark.svg" alt="KameraKita" class="w-[29px] h-[27px] -rotate-15" />
+          </div>
+          <span class="font-fredoka font-medium text-[19px] leading-[26px] text-[#0284c7]">
+            KameraKita
+          </span>
+          <span class="ml-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-[#e0f2fe] text-[#0369a1] rounded-full">
+            FastTrack
+          </span>
+        </div>
+
+        <div class="text-center space-y-1.5 max-w-[290px]">
+          <h1 class="text-[16px] font-semibold text-[#404040] leading-[1.2]">
+            Upload Rekaman Aktivitas
+          </h1>
+          <p class="text-[12px] text-[#64748b] leading-[1.35]">
+            Rekam aktivitasmu dan kirim video langsung dengan cepat.
+          </p>
+        </div>
+      </div>
+
+      <!-- Alert Banner -->
+      <div id="alertBox" class="hidden mb-4 rounded-[10px] border px-3 py-2.5 text-[12px] leading-snug"></div>
+
+      <!-- Upload Form -->
+      <form id="uploadForm" class="flex flex-col gap-4" novalidate>
+
+        <!-- 1. Nama Lengkap -->
+        <div class="flex flex-col gap-2">
+          <label for="fullName" class="text-[12px] font-medium text-[#404040]">
+            Nama Lengkap <span class="text-red-500">*</span>
+          </label>
+          <input
+            id="fullName"
+            name="full_name"
+            type="text"
+            required
+            maxlength="120"
+            placeholder="Masukkan nama lengkap Anda"
+            class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          />
+        </div>
+
+        <!-- 2. Aktivitas / Task (Searchable Dropdown) -->
+        <div class="flex flex-col gap-2 relative" id="taskDropdownWrapper">
+          <label class="text-[12px] font-medium text-[#404040]">
+            Aktivitas / Task <span class="text-red-500">*</span>
+          </label>
+          <input type="hidden" id="selectedTask" name="task_name" required />
+
+          <button
+            type="button"
+            id="taskTrigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-left flex items-center justify-between gap-2 focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          >
+            <span id="taskTriggerText" class="text-[#64748b] truncate">Pilih aktivitas / task...</span>
+            <svg class="w-4 h-4 text-[#64748b] shrink-0 transition-transform duration-150" id="taskChevron" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <!-- Searchable Dropdown Panel -->
+          <div
+            id="taskPanel"
+            class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-[#e2e8f0] rounded-[10px] shadow-lg z-40 overflow-hidden"
+          >
+            <div class="p-2 border-b border-[#f1f5f9] bg-[#f8fafc]">
+              <div class="relative">
+                <svg class="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+                </svg>
+                <input
+                  type="text"
+                  id="taskSearchInput"
+                  placeholder="Cari task (misal: barista, soldering, sewing)..."
+                  autocomplete="off"
+                  class="w-full bg-white border border-[#e2e8f0] rounded-[6px] pl-8 pr-2.5 py-1.5 text-[12px] text-[#0f172a] placeholder-[#94a3b8] focus:outline-none focus:border-[#0284c7]"
+                />
+              </div>
+            </div>
+            <div id="taskListContainer" class="max-h-[240px] overflow-y-auto task-scroll p-1"></div>
+          </div>
+        </div>
+
+        <!-- 3. Upload File Video -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[12px] font-medium text-[#404040]">
+              Upload File Video <span class="text-red-500">*</span>
+            </label>
+            <span class="text-[11px] text-[#64748b]">Maks 5 file • 10 GB/file</span>
+          </div>
+
+          <label
+            for="videoInput"
+            id="dropZone"
+            class="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#bae6fd] bg-[#f8fcff] hover:bg-[#f0f9ff] rounded-[10px] p-4 cursor-pointer transition-colors text-center"
+          >
+            <div class="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#0284c7] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+            </div>
+            <span class="text-[12px] font-medium text-[#0369a1]">Ketuk untuk pilih video dari HP</span>
+            <span class="text-[11px] text-[#64748b]">MP4, MOV, WEBM, MKV</span>
+          </label>
+          <input id="videoInput" type="file" accept="video/*" multiple class="hidden" />
+
+          <!-- Selected Files Preview -->
+          <div id="selectedFilesList" class="hidden flex-col gap-2 mt-1"></div>
+        </div>
+
+        <!-- 4. Durasi Video (Auto-detected + Editable) -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <label for="durationText" class="text-[12px] font-medium text-[#404040]">
+              Durasi Video <span class="text-red-500">*</span>
+            </label>
+            <span id="durationBadge" class="hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Terdeteksi otomatis
+            </span>
+          </div>
+          <input
+            id="durationText"
+            name="duration_text"
+            type="text"
+            required
+            placeholder="Otomatis terisi saat video dipilih (misal: 02:15)"
+            class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          />
+          <input type="hidden" id="durationSeconds" value="0" />
+        </div>
+
+        <!-- Upload Progress Section -->
+        <div id="progressSection" class="hidden flex-col gap-2 rounded-[12px] border border-[#e0f2fe] bg-[#f8fcff] p-3">
+          <div class="flex items-center justify-between text-[12px]">
+            <span id="progressStatusText" class="font-medium text-[#075985]">Menyiapkan upload...</span>
+            <span id="progressPercentText" class="font-semibold text-[#0284c7]">0%</span>
+          </div>
+          <div class="w-full h-2 bg-[#e2e8f0] rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-[#0284c7] transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-[#64748b]">
+            <span id="progressSpeedText">0 MB/s</span>
+            <span id="progressEtaText">Menghitung estimasi...</span>
+          </div>
+          <p class="text-[10px] text-[#64748b]">
+            Jangan tutup halaman ini sampai proses upload selesai.
+          </p>
+        </div>
+
+        <!-- Submit & Cancel Buttons -->
+        <div class="flex flex-col gap-2.5 pt-2">
+          <button
+            type="submit"
+            id="submitBtn"
+            class="btn-primary-gradient font-figtree font-medium text-[14px] text-white rounded-[16px] px-4 py-3 w-full transition-all shadow-sm"
+          >
+            Upload Video Sekarang
+          </button>
+          <button
+            type="button"
+            id="cancelBtn"
+            class="hidden border border-[#e2e8f0] text-[#475569] font-medium text-[13px] rounded-[16px] px-4 py-2.5 w-full hover:bg-[#f8fafc]"
+          >
+            Batalkan Upload
+          </button>
+        </div>
+      </form>
+
+      <!-- Success State -->
+      <div id="successView" class="hidden flex-col items-center text-center gap-4 py-2">
+        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <div class="space-y-1">
+          <h2 class="text-[16px] font-semibold text-[#0f172a]">Upload Berhasil!</h2>
+          <p class="text-[12px] text-[#64748b]">
+            Terima kasih, rekaman video dan metadata Anda sudah tersimpan rapi.
+          </p>
+        </div>
+        <div id="successSummary" class="w-full text-left bg-[#f8fafc] border border-[#e2e8f0] rounded-[12px] p-3 text-[12px] space-y-1.5"></div>
+        <button
+          type="button"
+          id="uploadAnotherBtn"
+          class="btn-primary-gradient font-figtree font-medium text-[14px] text-white rounded-[16px] px-4 py-3 w-full"
+        >
+          Upload Video Lainnya
+        </button>
+      </div>
+
+      <!-- Footer -->
+      <p class="mt-6 text-center text-[11px] text-[#94a3b8]">
+        KameraKita FastTrack • Google Drive Resumable Upload
+      </p>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const MAX_FILES = 5;
+      const MAX_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
+      const PARALLEL_PARTS = 3;
+      const MAX_PART_RETRIES = 3;
+
+      let categories = [];
+      let selectedFiles = []; // [{ file, durationSeconds, durationText }]
+      let activeAbortController = null;
+      let activeSessions = [];
+      let wakeLock = null;
+
+      // DOM elements
+      const form = document.getElementById('uploadForm');
+      const alertBox = document.getElementById('alertBox');
+      const fullNameInput = document.getElementById('fullName');
+      const selectedTaskInput = document.getElementById('selectedTask');
+      const taskTrigger = document.getElementById('taskTrigger');
+      const taskTriggerText = document.getElementById('taskTriggerText');
+      const taskChevron = document.getElementById('taskChevron');
+      const taskPanel = document.getElementById('taskPanel');
+      const taskSearchInput = document.getElementById('taskSearchInput');
+      const taskListContainer = document.getElementById('taskListContainer');
+      const taskDropdownWrapper = document.getElementById('taskDropdownWrapper');
+
+      const videoInput = document.getElementById('videoInput');
+      const selectedFilesList = document.getElementById('selectedFilesList');
+      const durationTextInput = document.getElementById('durationText');
+      const durationSecondsInput = document.getElementById('durationSeconds');
+      const durationBadge = document.getElementById('durationBadge');
+
+      const progressSection = document.getElementById('progressSection');
+      const progressStatusText = document.getElementById('progressStatusText');
+      const progressPercentText = document.getElementById('progressPercentText');
+      const progressBar = document.getElementById('progressBar');
+      const progressSpeedText = document.getElementById('progressSpeedText');
+      const progressEtaText = document.getElementById('progressEtaText');
+
+      const submitBtn = document.getElementById('submitBtn');
+      const cancelBtn = document.getElementById('cancelBtn');
+      const successView = document.getElementById('successView');
+      const successSummary = document.getElementById('successSummary');
+      const uploadAnotherBtn = document.getElementById('uploadAnotherBtn');
+
+      function showAlert(message, type = 'error') {
+        alertBox.textContent = message;
+        alertBox.className = 'mb-4 rounded-[10px] border px-3 py-2.5 text-[12px] leading-snug ' + (
+          type === 'error'
+            ? 'bg-red-50 border-red-200 text-red-700'
+            : 'bg-sky-50 border-sky-200 text-sky-800'
+        );
+        alertBox.classList.remove('hidden');
+      }
+
+      function hideAlert() {
+        alertBox.classList.add('hidden');
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+      }
+
+      function formatDuration(sec) {
+        const s = Math.max(0, Math.round(sec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        if (h > 0) {
+          return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+        return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      }
+
+      // ---- Searchable Task Dropdown ----
+      async function loadTasks() {
+        try {
+          const res = await fetch('api.php?action=tasks');
+          const data = await res.json();
+          categories = data.categories || [];
+          renderTaskList('');
+        } catch (err) {
+          showAlert('Gagal memuat daftar aktivitas. Muat ulang halaman.');
+        }
+      }
+
+      function renderTaskList(query) {
+        const q = query.trim().toLowerCase();
+        taskListContainer.innerHTML = '';
+        let totalMatches = 0;
+
+        categories.forEach((group) => {
+          const catMatch = group.category.toLowerCase().includes(q);
+          const matchedItems = group.items.filter((item) =>
+            catMatch || item.toLowerCase().includes(q)
+          );
+
+          if (matchedItems.length === 0) return;
+          totalMatches += matchedItems.length;
+
+          const header = document.createElement('div');
+          header.className = 'px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#0284c7] bg-[#f8fafc] rounded-[4px] mt-1 first:mt-0';
+          header.textContent = group.category;
+          taskListContainer.appendChild(header);
+
+          matchedItems.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const isSelected = selectedTaskInput.value === item;
+            btn.className = 'w-full text-left px-2.5 py-2 rounded-[6px] text-[12px] transition-colors flex items-center justify-between ' +
+              (isSelected ? 'bg-[#e0f2fe] text-[#075985] font-semibold' : 'text-[#334155] hover:bg-[#f1f5f9]');
+            btn.innerHTML = `<span>${escapeHtml(item)}</span>` + (isSelected ? '<span class="text-[#0284c7] text-[11px]">✓</span>' : '');
+            btn.addEventListener('click', () => {
+              selectedTaskInput.value = item;
+              taskTriggerText.textContent = item;
+              taskTriggerText.classList.remove('text-[#64748b]');
+              taskTriggerText.classList.add('text-[#0f172a]', 'font-medium');
+              closeTaskPanel();
+            });
+            taskListContainer.appendChild(btn);
+          });
+        });
+
+        if (totalMatches === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'px-3 py-4 text-center text-[12px] text-[#64748b]';
+          empty.textContent = 'Aktivitas tidak ditemukan.';
+          taskListContainer.appendChild(empty);
+        }
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function openTaskPanel() {
+        taskPanel.classList.remove('hidden');
+        taskTrigger.setAttribute('aria-expanded', 'true');
+        taskChevron.classList.add('rotate-180');
+        renderTaskList(taskSearchInput.value);
+        setTimeout(() => taskSearchInput.focus(), 50);
+      }
+
+      function closeTaskPanel() {
+        taskPanel.classList.add('hidden');
+        taskTrigger.setAttribute('aria-expanded', 'false');
+        taskChevron.classList.remove('rotate-180');
+      }
+
+      taskTrigger.addEventListener('click', () => {
+        if (taskPanel.classList.contains('hidden')) {
+          openTaskPanel();
+        } else {
+          closeTaskPanel();
+        }
+      });
+
+      taskSearchInput.addEventListener('input', (e) => {
+        renderTaskList(e.target.value);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!taskDropdownWrapper.contains(e.target)) {
+          closeTaskPanel();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeTaskPanel();
+      });
+
+      // ---- Video Selection & Auto Duration Detection ----
+      function readVideoDuration(file) {
+        return new Promise((resolve) => {
+          const video = document.createElement('video');
+          video.preload = 'metadata';
+          const objectUrl = URL.createObjectURL(file);
+          const timer = setTimeout(() => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(0);
+          }, 4000);
+
+          video.onloadedmetadata = () => {
+            clearTimeout(timer);
+            const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+            URL.revokeObjectURL(objectUrl);
+            resolve(dur);
+          };
+          video.onerror = () => {
+            clearTimeout(timer);
+            URL.revokeObjectURL(objectUrl);
+            resolve(0);
+          };
+          video.src = objectUrl;
+        });
+      }
+
+      async function handleFiles(fileList) {
+        hideAlert();
+        const incoming = Array.from(fileList || []);
+        if (incoming.length === 0) return;
+
+        for (const f of incoming) {
+          if (selectedFiles.length >= MAX_FILES) {
+            showAlert(`Maksimal ${MAX_FILES} file video dalam 1 kali upload.`);
+            break;
+          }
+          if (f.size <= 0 || f.size > MAX_BYTES) {
+            showAlert(`File "${f.name}" melebihi batas 10 GB atau kosong.`);
+            continue;
+          }
+          const durSec = await readVideoDuration(f);
+          selectedFiles.push({
+            file: f,
+            durationSeconds: durSec,
+            durationText: durSec > 0 ? formatDuration(durSec) : '',
+          });
+        }
+
+        renderSelectedFiles();
+        syncTotalDuration();
+        videoInput.value = '';
+      }
+
+      function syncTotalDuration() {
+        const totalSec = selectedFiles.reduce((acc, item) => acc + (item.durationSeconds || 0), 0);
+        if (totalSec > 0) {
+          durationSecondsInput.value = String(totalSec);
+          durationTextInput.value = formatDuration(totalSec);
+          durationBadge.classList.remove('hidden');
+        } else if (selectedFiles.length === 0) {
+          durationSecondsInput.value = '0';
+          durationTextInput.value = '';
+          durationBadge.classList.add('hidden');
+        }
+      }
+
+      function renderSelectedFiles() {
+        if (selectedFiles.length === 0) {
+          selectedFilesList.classList.add('hidden');
+          selectedFilesList.innerHTML = '';
+          return;
+        }
+        selectedFilesList.classList.remove('hidden');
+        selectedFilesList.innerHTML = '';
+
+        selectedFiles.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 bg-[#f8fafc] border border-[#e2e8f0] rounded-[8px] px-3 py-2 text-[12px]';
+          const durLabel = item.durationText ? ` • ${item.durationText}` : '';
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-[#0f172a] truncate">${escapeHtml(item.file.name)}</p>
+              <p class="text-[11px] text-[#64748b]">${formatBytes(item.file.size)}${durLabel}</p>
+            </div>
+            <button type="button" class="text-[#94a3b8] hover:text-red-500 p-1 shrink-0" aria-label="Hapus file">
+              ✕
+            </button>
+          `;
+          row.querySelector('button').addEventListener('click', () => {
+            selectedFiles.splice(idx, 1);
+            renderSelectedFiles();
+            syncTotalDuration();
+          });
+          selectedFilesList.appendChild(row);
+        });
+      }
+
+      videoInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+      // ---- Wake Lock Helper ----
+      async function acquireWakeLock() {
+        try {
+          if ('wakeLock' in navigator) {
+            wakeLock = await navigator.wakeLock.request('screen');
+          }
+        } catch (_) {}
+      }
+
+      async function releaseWakeLock() {
+        try {
+          if (wakeLock) {
+            await wakeLock.release();
+            wakeLock = null;
+          }
+        } catch (_) {}
+      }
+
+      // ---- Google Drive Resumable Upload Engine ----
+      async function uploadDriveChunkWithRetry(resumableUri, blob, start, end, totalSize, signal) {
+        let lastErr = null;
+        for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          try {
+            const res = await fetch(resumableUri, {
+              method: 'PUT',
+              headers: {
+                'Content-Range': `bytes ${start}-${end - 1}/${totalSize}`,
+              },
+              body: blob,
+              signal,
+            });
+
+            // 308 Resume Incomplete = chunk accepted, continue to next chunk
+            if (res.status === 308) {
+              return { done: false };
+            }
+            if (res.ok) {
+              const data = await res.json().catch(() => ({}));
+              return { done: true, file: data };
+            }
+            throw new Error(`HTTP ${res.status}`);
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            lastErr = err;
+            if (attempt < MAX_PART_RETRIES) {
+              await new Promise((r) => setTimeout(r, 900 * attempt));
+            }
+          }
+        }
+        throw lastErr;
+      }
+
+      async function uploadLocalChunkWithRetry(sessionId, partNumber, blob, signal) {
+        let lastErr = null;
+        for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          try {
+            const fd = new FormData();
+            fd.append('upload_session_id', sessionId);
+            fd.append('part_number', String(partNumber));
+            fd.append('chunk', blob, `part_${partNumber}.part`);
+            const res = await fetch('api.php?action=upload_part', {
+              method: 'POST',
+              body: fd,
+              signal,
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return true;
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            lastErr = err;
+            if (attempt < MAX_PART_RETRIES) {
+              await new Promise((r) => setTimeout(r, 800 * attempt));
+            }
+          }
+        }
+        throw lastErr;
+      }
+
+      async function uploadOneFile(item, fileIndex, totalFiles, meta, onProgress, signal) {
+        const file = item.file;
+        const initRes = await fetch('api.php?action=init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            full_name: meta.fullName,
+            task_name: meta.taskName,
+            duration_seconds: item.durationSeconds || meta.fallbackSeconds,
+            duration_text: item.durationText || meta.durationText,
+            filename: file.name,
+            content_type: file.type || 'video/mp4',
+            total_bytes: file.size,
+          }),
+        });
+
+        const initData = await initRes.json();
+        if (!initRes.ok) {
+          throw new Error(initData.error || 'Gagal memulai sesi upload.');
+        }
+
+        const sessionId = initData.upload_session_id;
+        activeSessions.push(sessionId);
+
+        const chunkSize = initData.chunk_size;
+        const totalParts = initData.total_parts;
+        let driveFileId = '';
+        let driveWebViewLink = '';
+
+        if (initData.driver === 'gdrive_resumable') {
+          // Google Drive Resumable Upload requires sequential chunks
+          let offset = 0;
+          while (offset < file.size) {
+            const end = Math.min(offset + chunkSize, file.size);
+            const blob = file.slice(offset, end);
+            const result = await uploadDriveChunkWithRetry(
+              initData.resumable_uri,
+              blob,
+              offset,
+              end,
+              file.size,
+              signal
+            );
+            offset = end;
+            onProgress(offset);
+            if (result.done && result.file) {
+              driveFileId = result.file.id || '';
+              driveWebViewLink = result.file.webViewLink || '';
+            }
+          }
+        } else {
+          // Local server_chunks fallback (parallel)
+          const partBytesDone = new Array(totalParts).fill(0);
+          let nextIndex = 0;
+          async function worker() {
+            while (nextIndex < totalParts) {
+              const idx = nextIndex++;
+              const partNumber = idx + 1;
+              const start = idx * chunkSize;
+              const end = Math.min(start + chunkSize, file.size);
+              const blob = file.slice(start, end);
+              await uploadLocalChunkWithRetry(sessionId, partNumber, blob, signal);
+              partBytesDone[idx] = end - start;
+              onProgress(partBytesDone.reduce((a, b) => a + b, 0));
+            }
+          }
+          const workers = Array.from({ length: Math.min(PARALLEL_PARTS, totalParts) }, () => worker());
+          await Promise.all(workers);
+        }
+
+        const completeRes = await fetch('api.php?action=complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            upload_session_id: sessionId,
+            drive_file_id: driveFileId,
+            drive_web_view_link: driveWebViewLink,
+          }),
+        });
+        const completeData = await completeRes.json();
+        if (!completeRes.ok) {
+          throw new Error(completeData.error || 'Gagal menyelesaikan upload.');
+        }
+        return completeData.submission;
+      }
+
+      // ---- Form Submit ----
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideAlert();
+
+        const fullName = fullNameInput.value.trim();
+        const taskName = selectedTaskInput.value.trim();
+        const durationText = durationTextInput.value.trim();
+        const fallbackSeconds = parseInt(durationSecondsInput.value || '0', 10) || 0;
+
+        if (!fullName) {
+          showAlert('Nama lengkap wajib diisi.');
+          fullNameInput.focus();
+          return;
+        }
+        if (!taskName) {
+          showAlert('Silakan pilih Aktivitas / Task terlebih dahulu.');
+          openTaskPanel();
+          return;
+        }
+        if (selectedFiles.length === 0) {
+          showAlert('Silakan pilih minimal 1 file video.');
+          return;
+        }
+        if (!durationText) {
+          showAlert('Durasi video wajib diisi.');
+          durationTextInput.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        cancelBtn.classList.remove('hidden');
+        progressSection.classList.remove('hidden');
+        progressSection.classList.add('flex');
+
+        activeAbortController = new AbortController();
+        activeSessions = [];
+        await acquireWakeLock();
+
+        const totalAllBytes = selectedFiles.reduce((acc, item) => acc + item.file.size, 0);
+        const perFileUploaded = new Array(selectedFiles.length).fill(0);
+        const startedAt = Date.now();
+        const results = [];
+
+        const updateGlobalProgress = (fileIdx) => {
+          const uploaded = perFileUploaded.reduce((a, b) => a + b, 0);
+          const pct = Math.min(100, Math.round((uploaded / totalAllBytes) * 100));
+          const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
+          const speedBps = uploaded / elapsedSec;
+          const speedMbps = (speedBps / (1024 * 1024)).toFixed(2);
+          const remainingBytes = Math.max(0, totalAllBytes - uploaded);
+          const etaSec = speedBps > 0 ? Math.round(remainingBytes / speedBps) : 0;
+
+          progressStatusText.textContent = `Mengupload file ${fileIdx + 1} dari ${selectedFiles.length}...`;
+          progressPercentText.textContent = `${pct}%`;
+          progressBar.style.width = `${pct}%`;
+          progressSpeedText.textContent = `${speedMbps} MB/s`;
+          progressEtaText.textContent = etaSec > 0 ? `Sisa ~${formatDuration(etaSec)}` : 'Menyelesaikan...';
+        };
+
+        try {
+          for (let i = 0; i < selectedFiles.length; i++) {
+            updateGlobalProgress(i);
+            const sub = await uploadOneFile(
+              selectedFiles[i],
+              i,
+              selectedFiles.length,
+              { fullName, taskName, durationText, fallbackSeconds },
+              (bytesDone) => {
+                perFileUploaded[i] = bytesDone;
+                updateGlobalProgress(i);
+              },
+              activeAbortController.signal
+            );
+            results.push(sub);
+          }
+
+          // Success!
+          form.classList.add('hidden');
+          successView.classList.remove('hidden');
+          successView.classList.add('flex');
+          successSummary.innerHTML = `
+            <p><span class="text-[#64748b]">Nama:</span> <strong>${escapeHtml(fullName)}</strong></p>
+            <p><span class="text-[#64748b]">Aktivitas:</span> <strong>${escapeHtml(taskName)}</strong></p>
+            <p><span class="text-[#64748b]">Total Video:</span> <strong>${results.length} file</strong></p>
+            <p><span class="text-[#64748b]">Total Ukuran:</span> <strong>${formatBytes(totalAllBytes)}</strong></p>
+          `;
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            showAlert('Upload dibatalkan.', 'info');
+          } else {
+            showAlert('Upload gagal: ' + (err.message || 'Terjadi kesalahan jaringan.'));
+          }
+        } finally {
+          await releaseWakeLock();
+          submitBtn.disabled = false;
+          cancelBtn.classList.add('hidden');
+          if (results.length !== selectedFiles.length) {
+            progressSection.classList.add('hidden');
+          }
+        }
+      });
+
+      cancelBtn.addEventListener('click', async () => {
+        if (activeAbortController) {
+          activeAbortController.abort();
+        }
+        for (const sid of activeSessions) {
+          fetch('api.php?action=abort', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ upload_session_id: sid }),
+          }).catch(() => {});
+        }
+      });
+
+      uploadAnotherBtn.addEventListener('click', () => {
+        selectedFiles = [];
+        renderSelectedFiles();
+        syncTotalDuration();
+        progressBar.style.width = '0%';
+        progressSection.classList.add('hidden');
+        successView.classList.add('hidden');
+        successView.classList.remove('flex');
+        form.classList.remove('hidden');
+        hideAlert();
+      });
+
+      loadTasks();
+    })();
+  </script>
+</body>
+</html>

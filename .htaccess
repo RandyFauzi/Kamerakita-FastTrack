@@ -1,0 +1,11 @@
+# Protect sensitive configuration and internal data directories
+<FilesMatch "^\.env">
+    Require all denied
+</FilesMatch>
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(data|lib)/ - [F,L]
+</IfModule>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Rekap — Project FastTrack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f0f9ff; color: #0f172a; }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8">
+  <div class="max-w-5xl mx-auto">
+    <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-2">
+        <img src="assets/logo-mark.svg" alt="" class="w-7 h-7 -rotate-15" />
+        <h1 class="text-xl font-bold text-[#0284c7]" style="font-family: Fredoka, sans-serif;">
+          KameraKita FastTrack <span class="text-sm font-normal text-slate-500">— Admin Rekap</span>
+        </h1>
+      </div>
+      <a href="index.html" class="text-xs font-medium text-[#0284c7] hover:underline">← Kembali ke Form Upload</a>
+    </header>
+
+    <!-- PIN Gate -->
+    <div id="pinCard" class="max-w-sm mx-auto bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mt-12">
+      <h2 class="text-base font-semibold mb-1">Masukkan PIN Admin</h2>
+      <p class="text-xs text-slate-500 mb-4">Default PIN ada di file <code>.env</code> (<code>ADMIN_PIN</code>).</p>
+      <form id="pinForm" class="flex flex-col gap-3">
+        <input id="pinInput" type="password" required placeholder="PIN Admin..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]" />
+        <p id="pinError" class="hidden text-xs text-red-600"></p>
+        <button type="submit" class="bg-[#0284c7] text-white text-sm font-medium rounded-xl py-2.5 hover:bg-[#0369a1]">
+          Buka Rekap
+        </button>
+      </form>
+    </div>
+
+    <!-- Submissions Table -->
+    <div id="tableCard" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <input id="searchFilter" type="text" placeholder="Filter nama, task, atau kategori..." class="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-full sm:w-72 focus:outline-none focus:border-[#0284c7]" />
+        <span id="countBadge" class="text-xs text-slate-500">0 rekaman</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-100">
+            <tr>
+              <th class="px-4 py-3 font-semibold">Waktu</th>
+              <th class="px-4 py-3 font-semibold">Nama</th>
+              <th class="px-4 py-3 font-semibold">Aktivitas / Task</th>
+              <th class="px-4 py-3 font-semibold">Durasi</th>
+              <th class="px-4 py-3 font-semibold">Ukuran</th>
+              <th class="px-4 py-3 font-semibold">Video</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allRows = [];
+    const pinCard = document.getElementById('pinCard');
+    const tableCard = document.getElementById('tableCard');
+    const pinForm = document.getElementById('pinForm');
+    const pinInput = document.getElementById('pinInput');
+    const pinError = document.getElementById('pinError');
+    const searchFilter = document.getElementById('searchFilter');
+    const tableBody = document.getElementById('tableBody');
+    const countBadge = document.getElementById('countBadge');
+
+    function formatBytes(b) {
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+      return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderRows(q) {
+      const term = q.trim().toLowerCase();
+      const filtered = allRows.filter((r) =>
+        !term ||
+        (r.full_name || '').toLowerCase().includes(term) ||
+        (r.task_name || '').toLowerCase().includes(term) ||
+        (r.task_category || '').toLowerCase().includes(term)
+      );
+      countBadge.textContent = `${filtered.length} rekaman`;
+      tableBody.innerHTML = filtered.map((r) => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 whitespace-nowrap text-slate-500">${esc(new Date(r.created_at).toLocaleString('id-ID'))}</td>
+          <td class="px-4 py-3 font-medium text-slate-800">${esc(r.full_name)}</td>
+          <td class="px-4 py-3">
+            <div class="font-medium text-slate-800">${esc(r.task_name)}</div>
+            <div class="text-[10px] text-slate-400">${esc(r.task_category)}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">${esc(r.duration_text || '-')}</td>
+          <td class="px-4 py-3 whitespace-nowrap">${formatBytes(r.total_bytes || 0)}</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <a href="${esc(r.preview_url)}" target="_blank" rel="noopener" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#e0f2fe] text-[#0369a1] font-medium hover:bg-[#bae6fd]">
+              Lihat / Unduh
+            </a>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada data upload.</td></tr>';
+    }
+
+    pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      pinError.classList.add('hidden');
+      try {
+        const res = await fetch('api.php?action=submissions', {
+          headers: { 'X-Admin-Pin': pinInput.value },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          pinError.textContent = data.error || 'PIN salah';
+          pinError.classList.remove('hidden');
+          return;
+        }
+        allRows = data.submissions || [];
+        pinCard.classList.add('hidden');
+        tableCard.classList.remove('hidden');
+        renderRows('');
+      } catch (err) {
+        pinError.textContent = 'Gagal terhubung ke server.';
+        pinError.classList.remove('hidden');
+      }
+    });
+
+    searchFilter.addEventListener('input', (e) => renderRows(e.target.value));
+  </script>
+</body>
+</html>
