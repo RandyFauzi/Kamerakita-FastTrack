@@ -11,7 +11,7 @@ Env::load(__DIR__ . '/.env');
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 
-const DEFAULT_CHUNK_SIZE = 5242880; // 5 MB (20 * 256 KB — exact multiple of 256 KB for Google Drive)
+const DEFAULT_CHUNK_SIZE = 8388608; // 8 MB (32 * 256 KB — optimal for 1-10 GB Google Drive resumable uploads)
 const DATA_DIR = __DIR__ . '/data';
 const SESSIONS_DIR = DATA_DIR . '/sessions';
 const SUBMISSIONS_FILE = DATA_DIR . '/submissions.jsonl';

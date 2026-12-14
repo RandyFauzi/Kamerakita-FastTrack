@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Project FastTrack — KameraKita</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon" />
+  <link rel="shortcut icon" href="favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -56,7 +58,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen relative overflow-x-hidden flex flex-col items-center justify-end sm:justify-center sm:py-8">
+<body class="min-h-screen relative overflow-x-hidden flex flex-col items-center justify-start sm:justify-center pt-6 sm:py-8">
 
   <!-- Decorative Aura Background (from Figma 41:2403) -->
   <div class="pointer-events-none fixed inset-x-0 top-[-60px] flex justify-center z-0">
@@ -64,7 +66,7 @@
   </div>
 
   <!-- Main Container -->
-  <main class="relative z-10 w-full max-w-[430px] flex flex-col items-center mt-12 sm:mt-0">
+  <main class="relative z-10 w-full max-w-[430px] flex flex-col items-center mt-2 sm:mt-0">
 
     <!-- Mascot Overlapping Card (from Figma 41:2414) -->
     <div class="w-[166px] h-[121px] mb-[-9px] z-20 pointer-events-none select-none">
@@ -570,7 +572,65 @@
         } catch (_) {}
       }
 
-      // ---- Google Drive Resumable Upload Engine ----
+      // ---- Google Drive Resumable Upload Engine (1-10 GB + True Resume) ----
+      function resumeStorageKey(file) {
+        return `fasttrack_resume_v1_${file.name}_${file.size}_${file.lastModified}`;
+      }
+
+      function loadSavedResume(file) {
+        try {
+          const raw = localStorage.getItem(resumeStorageKey(file));
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.resumableUri || !parsed.sessionId) return null;
+          if (Date.now() - (parsed.savedAt || 0) > 20 * 3600 * 1000) {
+            localStorage.removeItem(resumeStorageKey(file));
+            return null;
+          }
+          return parsed;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveResumeState(file, state) {
+        try {
+          localStorage.setItem(resumeStorageKey(file), JSON.stringify({
+            ...state,
+            savedAt: Date.now(),
+          }));
+        } catch (_) {}
+      }
+
+      function clearResumeState(file) {
+        try {
+          localStorage.removeItem(resumeStorageKey(file));
+        } catch (_) {}
+      }
+
+      async function queryDriveResumeOffset(resumableUri, totalSize, signal) {
+        const res = await fetch(resumableUri, {
+          method: 'PUT',
+          headers: {
+            'Content-Range': `bytes */${totalSize}`,
+          },
+          signal,
+        });
+        if (res.status === 308) {
+          const range = res.headers.get('Range') || res.headers.get('range') || '';
+          const m = range.match(/bytes=0-(\d+)/i);
+          return { expired: false, done: false, offset: m ? Number(m[1]) + 1 : 0 };
+        }
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          return { expired: false, done: true, offset: totalSize, file: data };
+        }
+        if (res.status === 404 || res.status === 410) {
+          return { expired: true, done: false, offset: 0 };
+        }
+        throw new Error(`Status check HTTP ${res.status}`);
+      }
+
       async function uploadDriveChunkWithRetry(resumableUri, blob, start, end, totalSize, signal) {
         let lastErr = null;
         for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
@@ -598,7 +658,7 @@
             if (err.name === 'AbortError') throw err;
             lastErr = err;
             if (attempt < MAX_PART_RETRIES) {
-              await new Promise((r) => setTimeout(r, 900 * attempt));
+              await new Promise((r) => setTimeout(r, 1200 * attempt));
             }
           }
         }
@@ -625,7 +685,7 @@
             if (err.name === 'AbortError') throw err;
             lastErr = err;
             if (attempt < MAX_PART_RETRIES) {
-              await new Promise((r) => setTimeout(r, 800 * attempt));
+              await new Promise((r) => setTimeout(r, 1000 * attempt));
             }
           }
         }
@@ -634,42 +694,77 @@
 
       async function uploadOneFile(item, fileIndex, totalFiles, meta, onProgress, signal) {
         const file = item.file;
-        const initRes = await fetch('api.php?action=init', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-          body: JSON.stringify({
-            full_name: meta.fullName,
-            task_name: meta.taskName,
-            duration_seconds: item.durationSeconds || meta.fallbackSeconds,
-            duration_text: item.durationText || meta.durationText,
-            filename: file.name,
-            content_type: file.type || 'video/mp4',
-            total_bytes: file.size,
-          }),
-        });
+        let sessionData = loadSavedResume(file);
+        let offset = 0;
+        let alreadyCompletedFile = null;
 
-        const initData = await initRes.json();
-        if (!initRes.ok) {
-          throw new Error(initData.error || 'Gagal memulai sesi upload.');
+        if (sessionData && sessionData.driver === 'gdrive_resumable') {
+          try {
+            const status = await queryDriveResumeOffset(sessionData.resumableUri, file.size, signal);
+            if (status.expired) {
+              clearResumeState(file);
+              sessionData = null;
+            } else if (status.done) {
+              offset = file.size;
+              alreadyCompletedFile = status.file || {};
+              onProgress(offset);
+            } else {
+              offset = status.offset;
+              onProgress(offset);
+            }
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            // If status check fails due to network, keep saved session for next retry
+            throw err;
+          }
         }
 
-        const sessionId = initData.upload_session_id;
+        if (!sessionData) {
+          const initRes = await fetch('api.php?action=init', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal,
+            body: JSON.stringify({
+              full_name: meta.fullName,
+              task_name: meta.taskName,
+              duration_seconds: item.durationSeconds || meta.fallbackSeconds,
+              duration_text: item.durationText || meta.durationText,
+              filename: file.name,
+              content_type: file.type || 'video/mp4',
+              total_bytes: file.size,
+            }),
+          });
+
+          const initData = await initRes.json();
+          if (!initRes.ok) {
+            throw new Error(initData.error || 'Gagal memulai sesi upload.');
+          }
+          sessionData = {
+            sessionId: initData.upload_session_id,
+            driver: initData.driver,
+            resumableUri: initData.resumable_uri || '',
+            chunkSize: initData.chunk_size,
+            totalParts: initData.total_parts,
+          };
+          if (sessionData.driver === 'gdrive_resumable') {
+            saveResumeState(file, sessionData);
+          }
+        }
+
+        const sessionId = sessionData.sessionId;
         activeSessions.push(sessionId);
 
-        const chunkSize = initData.chunk_size;
-        const totalParts = initData.total_parts;
-        let driveFileId = '';
-        let driveWebViewLink = '';
+        const chunkSize = sessionData.chunkSize;
+        const totalParts = sessionData.totalParts;
+        let driveFileId = alreadyCompletedFile?.id || '';
+        let driveWebViewLink = alreadyCompletedFile?.webViewLink || '';
 
-        if (initData.driver === 'gdrive_resumable') {
-          // Google Drive Resumable Upload requires sequential chunks
-          let offset = 0;
+        if (sessionData.driver === 'gdrive_resumable') {
           while (offset < file.size) {
             const end = Math.min(offset + chunkSize, file.size);
             const blob = file.slice(offset, end);
             const result = await uploadDriveChunkWithRetry(
-              initData.resumable_uri,
+              sessionData.resumableUri,
               blob,
               offset,
               end,
@@ -717,6 +812,7 @@
         if (!completeRes.ok) {
           throw new Error(completeData.error || 'Gagal menyelesaikan upload.');
         }
+        clearResumeState(file);
         return completeData.submission;
       }
 
@@ -809,16 +905,20 @@
           `;
         } catch (err) {
           if (err.name === 'AbortError') {
+            selectedFiles.forEach((item) => clearResumeState(item.file));
             showAlert('Upload dibatalkan.', 'info');
+            progressSection.classList.add('hidden');
+            submitBtn.textContent = 'Upload Video Sekarang';
           } else {
-            showAlert('Upload gagal: ' + (err.message || 'Terjadi kesalahan jaringan.'));
+            showAlert('Upload terputus: ' + (err.message || 'Koneksi bermasalah.') + ' — Tekan "Lanjutkan Upload" untuk melanjutkan dari posisi terakhir.');
+            submitBtn.textContent = 'Lanjutkan Upload (Resume)';
           }
         } finally {
           await releaseWakeLock();
           submitBtn.disabled = false;
           cancelBtn.classList.add('hidden');
-          if (results.length !== selectedFiles.length) {
-            progressSection.classList.add('hidden');
+          if (results.length === selectedFiles.length) {
+            submitBtn.textContent = 'Upload Video Sekarang';
           }
         }
       });
