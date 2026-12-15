@@ -154,64 +154,162 @@
         </div>
       </div>
 
-      <!-- Filter Panel -->
+      <!-- Modern Filter Panel -->
       <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-slate-700">Filter &amp; Pencarian</span>
-          <button
-            id="resetFiltersBtn"
-            type="button"
-            class="hidden text-xs font-medium text-[#0284c7] hover:underline"
-          >
-            Reset semua filter
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <!-- Search -->
-          <div class="lg:col-span-2 relative">
-            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <!-- Row 1: Search + Quick Sort Icon Buttons + Date Popover -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Search Input -->
+          <div class="relative flex-1 min-w-[220px]">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
             </svg>
             <input
               id="searchFilter"
               type="text"
-              placeholder="Cari nama, task, lokasi, nama file..."
-              class="w-full border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]"
+              placeholder="Cari nama, task, lokasi rekaman, nama file..."
+              class="w-full border border-slate-200 rounded-xl pl-10 pr-8 py-2 text-xs bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] transition-colors"
             />
+            <button
+              id="clearSearchBtn"
+              type="button"
+              aria-label="Hapus pencarian"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 text-[10px] items-center justify-center"
+            >
+              ✕
+            </button>
           </div>
 
-          <!-- Category Filter -->
-          <select id="categoryFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
-            <option value="">Semua Kategori</option>
-          </select>
+          <!-- Sort Icon Pill Group -->
+          <div class="inline-flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/70" role="group" aria-label="Urutkan">
+            <button type="button" data-sort="newest" class="sort-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all bg-white text-[#0369a1] shadow-2xs">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Terbaru</span>
+            </button>
+            <button type="button" data-sort="duration_desc" class="sort-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Durasi</span>
+            </button>
+            <button type="button" data-sort="size_desc" class="sort-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+              </svg>
+              <span>Ukuran</span>
+            </button>
+          </div>
 
-          <!-- Task Filter -->
-          <select id="taskFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
-            <option value="">Semua Task</option>
-          </select>
+          <!-- Date Range Popover Button -->
+          <div class="relative" id="datePopoverWrapper">
+            <button
+              id="datePopoverBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white text-xs font-medium text-slate-700 transition-colors"
+            >
+              <svg class="w-3.5 h-3.5 text-[#0284c7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span id="dateBtnLabel">Semua Tanggal</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
 
-          <!-- Contributor Filter -->
-          <select id="nameFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
-            <option value="">Semua Kontributor</option>
-          </select>
-
-          <!-- Sort -->
-          <select id="sortFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
-            <option value="newest">Urut: Terbaru</option>
-            <option value="oldest">Urut: Terlama</option>
-            <option value="duration_desc">Urut: Durasi Terpanjang</option>
-            <option value="size_desc">Urut: Ukuran Terbesar</option>
-          </select>
+            <div id="datePopoverPanel" class="hidden absolute right-0 top-full mt-1.5 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl p-3.5 z-40 space-y-3">
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-date-preset="all" class="date-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#e0f2fe] text-[#0369a1]">Semua</button>
+                <button type="button" data-date-preset="today" class="date-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Hari Ini</button>
+                <button type="button" data-date-preset="7d" class="date-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">7 Hari</button>
+                <button type="button" data-date-preset="30d" class="date-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">30 Hari</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                <div>
+                  <label class="block text-[10px] font-medium text-slate-500 mb-1">Dari</label>
+                  <input id="dateFromFilter" type="date" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] focus:outline-none focus:border-[#0284c7]" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-medium text-slate-500 mb-1">Sampai</label>
+                  <input id="dateToFilter" type="date" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] focus:outline-none focus:border-[#0284c7]" />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- Date Range Row -->
-        <div class="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
-          <span>Tanggal:</span>
-          <input id="dateFromFilter" type="date" class="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]" />
-          <span>s/d</span>
-          <input id="dateToFilter" type="date" class="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]" />
-          <span id="countBadge" class="ml-auto text-xs font-medium text-slate-600">0 rekaman</span>
+        <!-- Row 2: Custom Styled Dropdowns + Reset & Counter -->
+        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+          <!-- Custom Dropdown: Kategori -->
+          <div class="relative" id="catDropdown">
+            <button type="button" data-dd-trigger class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white text-xs font-medium text-slate-700 transition-colors">
+              <svg class="w-3.5 h-3.5 text-[#0284c7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+              <span data-dd-label>Semua Kategori</span>
+              <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" data-dd-chevron fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <div data-dd-panel class="hidden absolute left-0 top-full mt-1.5 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+              <div class="p-2 border-b border-slate-100 bg-slate-50/70">
+                <input type="text" data-dd-search placeholder="Cari kategori..." class="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[#0284c7]" />
+              </div>
+              <div data-dd-list class="max-h-56 overflow-y-auto p-1.5 space-y-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Custom Dropdown: Task -->
+          <div class="relative" id="taskDropdown">
+            <button type="button" data-dd-trigger class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white text-xs font-medium text-slate-700 transition-colors">
+              <svg class="w-3.5 h-3.5 text-[#0284c7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <span data-dd-label>Semua Task</span>
+              <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" data-dd-chevron fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <div data-dd-panel class="hidden absolute left-0 top-full mt-1.5 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+              <div class="p-2 border-b border-slate-100 bg-slate-50/70">
+                <input type="text" data-dd-search placeholder="Cari task..." class="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[#0284c7]" />
+              </div>
+              <div data-dd-list class="max-h-56 overflow-y-auto p-1.5 space-y-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Custom Dropdown: Kontributor -->
+          <div class="relative" id="nameDropdown">
+            <button type="button" data-dd-trigger class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white text-xs font-medium text-slate-700 transition-colors">
+              <svg class="w-3.5 h-3.5 text-[#0284c7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span data-dd-label>Semua Kontributor</span>
+              <svg class="w-3.5 h-3.5 text-slate-400 transition-transform" data-dd-chevron fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <div data-dd-panel class="hidden absolute left-0 top-full mt-1.5 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+              <div class="p-2 border-b border-slate-100 bg-slate-50/70">
+                <input type="text" data-dd-search placeholder="Cari kontributor..." class="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[#0284c7]" />
+              </div>
+              <div data-dd-list class="max-h-56 overflow-y-auto p-1.5 space-y-0.5"></div>
+            </div>
+          </div>
+
+          <button
+            id="resetFiltersBtn"
+            type="button"
+            class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-[11px] font-medium transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span>Reset</span>
+          </button>
+
+          <span id="countBadge" class="ml-auto text-xs font-medium text-slate-500">0 rekaman</span>
         </div>
       </div>
 
@@ -269,15 +367,121 @@
       const kpiContributors = document.getElementById('kpiContributors');
 
       const searchFilter = document.getElementById('searchFilter');
-      const categoryFilter = document.getElementById('categoryFilter');
-      const taskFilter = document.getElementById('taskFilter');
-      const nameFilter = document.getElementById('nameFilter');
-      const sortFilter = document.getElementById('sortFilter');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
       const dateFromFilter = document.getElementById('dateFromFilter');
       const dateToFilter = document.getElementById('dateToFilter');
+      const datePopoverWrapper = document.getElementById('datePopoverWrapper');
+      const datePopoverBtn = document.getElementById('datePopoverBtn');
+      const datePopoverPanel = document.getElementById('datePopoverPanel');
+      const dateBtnLabel = document.getElementById('dateBtnLabel');
       const resetFiltersBtn = document.getElementById('resetFiltersBtn');
       const countBadge = document.getElementById('countBadge');
       const tableBody = document.getElementById('tableBody');
+
+      let currentSort = 'newest';
+      let currentDatePreset = 'all';
+
+      // Reusable Custom Searchable Dropdown Factory
+      function createCustomDropdown(rootId, defaultLabel, onChange) {
+        const root = document.getElementById(rootId);
+        const trigger = root.querySelector('[data-dd-trigger]');
+        const labelEl = root.querySelector('[data-dd-label]');
+        const chevron = root.querySelector('[data-dd-chevron]');
+        const panel = root.querySelector('[data-dd-panel]');
+        const searchEl = root.querySelector('[data-dd-search]');
+        const listEl = root.querySelector('[data-dd-list]');
+        let options = [];
+        let value = '';
+
+        function renderOptions(q = '') {
+          const term = q.trim().toLowerCase();
+          const filtered = options.filter((o) => !term || o.toLowerCase().includes(term));
+          const items = [''].concat(filtered);
+          listEl.innerHTML = items.map((opt) => {
+            const isAll = opt === '';
+            const active = value === opt;
+            const text = isAll ? defaultLabel : opt;
+            return `
+              <button type="button" data-val="${esc(opt)}" class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors ${active ? 'bg-[#e0f2fe] text-[#0369a1] font-semibold' : 'text-slate-700 hover:bg-slate-100'}">
+                <span class="truncate">${esc(text)}</span>
+                ${active ? '<span class="text-[#0284c7] text-[11px]">✓</span>' : ''}
+              </button>
+            `;
+          }).join('') || '<p class="px-2.5 py-3 text-center text-[11px] text-slate-400">Tidak ditemukan</p>';
+        }
+
+        function updateTriggerStyle() {
+          labelEl.textContent = value || defaultLabel;
+          trigger.classList.toggle('border-[#bae6fd]', value !== '');
+          trigger.classList.toggle('bg-[#f0f9ff]', value !== '');
+          trigger.classList.toggle('text-[#0369a1]', value !== '');
+        }
+
+        function close() {
+          panel.classList.add('hidden');
+          chevron.classList.remove('rotate-180');
+        }
+
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const wasHidden = panel.classList.contains('hidden');
+          closeAllPopovers();
+          if (wasHidden) {
+            panel.classList.remove('hidden');
+            chevron.classList.add('rotate-180');
+            searchEl.value = '';
+            renderOptions('');
+            setTimeout(() => searchEl.focus(), 40);
+          }
+        });
+
+        searchEl.addEventListener('input', () => renderOptions(searchEl.value));
+        listEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-val]');
+          if (!btn) return;
+          value = btn.getAttribute('data-val') || '';
+          updateTriggerStyle();
+          close();
+          onChange(value);
+        });
+
+        return {
+          setOptions(newOpts) {
+            options = newOpts;
+            if (value && !options.includes(value)) {
+              value = '';
+            }
+            updateTriggerStyle();
+          },
+          getValue: () => value,
+          setValue(v) {
+            value = v;
+            updateTriggerStyle();
+          },
+          close,
+          contains: (target) => root.contains(target),
+        };
+      }
+
+      const catDD = createCustomDropdown('catDropdown', 'Semua Kategori', () => {
+        populateTaskOptions();
+        applyFilters();
+      });
+      const taskDD = createCustomDropdown('taskDropdown', 'Semua Task', applyFilters);
+      const nameDD = createCustomDropdown('nameDropdown', 'Semua Kontributor', applyFilters);
+
+      function closeAllPopovers() {
+        catDD.close();
+        taskDD.close();
+        nameDD.close();
+        datePopoverPanel.classList.add('hidden');
+      }
+
+      document.addEventListener('click', (e) => {
+        if (!catDD.contains(e.target) && !taskDD.contains(e.target) && !nameDD.contains(e.target) && !datePopoverWrapper.contains(e.target)) {
+          closeAllPopovers();
+        }
+      });
 
       function formatBytes(b) {
         if (!b || b <= 0) return '0 B';
@@ -311,46 +515,37 @@
       function populateFilterOptions() {
         const categories = [...new Set(allRows.map((r) => r.task_category).filter(Boolean))].sort();
         const names = [...new Set(allRows.map((r) => r.full_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-
-        const prevCat = categoryFilter.value;
-        categoryFilter.innerHTML = '<option value="">Semua Kategori</option>' +
-          categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-        categoryFilter.value = categories.includes(prevCat) ? prevCat : '';
-
-        const prevName = nameFilter.value;
-        nameFilter.innerHTML = '<option value="">Semua Kontributor</option>' +
-          names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-        nameFilter.value = names.includes(prevName) ? prevName : '';
-
+        catDD.setOptions(categories);
+        nameDD.setOptions(names);
         populateTaskOptions();
       }
 
       function populateTaskOptions() {
-        const selectedCat = categoryFilter.value;
+        const selectedCat = catDD.getValue();
         const tasks = [...new Set(
           allRows
             .filter((r) => !selectedCat || r.task_category === selectedCat)
             .map((r) => r.task_name)
             .filter(Boolean)
         )].sort();
-
-        const prevTask = taskFilter.value;
-        taskFilter.innerHTML = '<option value="">Semua Task</option>' +
-          tasks.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-        taskFilter.value = tasks.includes(prevTask) ? prevTask : '';
+        taskDD.setOptions(tasks);
       }
 
       function applyFilters() {
         const term = searchFilter.value.trim().toLowerCase();
-        const cat = categoryFilter.value;
-        const task = taskFilter.value;
-        const name = nameFilter.value;
+        const cat = catDD.getValue();
+        const task = taskDD.getValue();
+        const name = nameDD.getValue();
         const dateFrom = dateFromFilter.value;
         const dateTo = dateToFilter.value;
-        const sortBy = sortFilter.value;
+        const sortBy = currentSort;
+
+        clearSearchBtn.classList.toggle('hidden', !searchFilter.value);
+        clearSearchBtn.classList.toggle('flex', Boolean(searchFilter.value));
 
         const hasActiveFilter = Boolean(term || cat || task || name || dateFrom || dateTo || sortBy !== 'newest');
         resetFiltersBtn.classList.toggle('hidden', !hasActiveFilter);
+        resetFiltersBtn.classList.toggle('inline-flex', hasActiveFilter);
 
         let filtered = allRows.filter((r) => {
           if (cat && r.task_category !== cat) return false;
@@ -553,25 +748,102 @@
         URL.revokeObjectURL(url);
       });
 
-      categoryFilter.addEventListener('change', () => {
-        populateTaskOptions();
-        applyFilters();
+      // Sort button pills
+      document.querySelectorAll('.sort-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentSort = btn.getAttribute('data-sort') || 'newest';
+          document.querySelectorAll('.sort-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = 'sort-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all ' +
+              (active ? 'bg-white text-[#0369a1] shadow-2xs' : 'text-slate-600 hover:text-slate-900');
+          });
+          applyFilters();
+        });
       });
-      [searchFilter, taskFilter, nameFilter, sortFilter, dateFromFilter, dateToFilter].forEach((el) => {
-        el.addEventListener('input', applyFilters);
-        el.addEventListener('change', applyFilters);
+
+      // Date popover & presets
+      datePopoverBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasHidden = datePopoverPanel.classList.contains('hidden');
+        closeAllPopovers();
+        if (wasHidden) datePopoverPanel.classList.remove('hidden');
+      });
+
+      function updateDateButtonLabel() {
+        const from = dateFromFilter.value;
+        const to = dateToFilter.value;
+        if (!from && !to) {
+          dateBtnLabel.textContent = 'Semua Tanggal';
+          datePopoverBtn.classList.remove('border-[#bae6fd]', 'bg-[#f0f9ff]', 'text-[#0369a1]');
+        } else {
+          const presetLabels = { today: 'Hari Ini', '7d': '7 Hari Terakhir', '30d': '30 Hari Terakhir' };
+          dateBtnLabel.textContent = presetLabels[currentDatePreset] || `${from || '...'} s/d ${to || '...'}`;
+          datePopoverBtn.classList.add('border-[#bae6fd]', 'bg-[#f0f9ff]', 'text-[#0369a1]');
+        }
+      }
+
+      function toLocalYmd(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      document.querySelectorAll('.date-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentDatePreset = btn.getAttribute('data-date-preset') || 'all';
+          document.querySelectorAll('.date-preset-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = 'date-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ' +
+              (active ? 'bg-[#e0f2fe] text-[#0369a1]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200');
+          });
+          const today = new Date();
+          if (currentDatePreset === 'all') {
+            dateFromFilter.value = '';
+            dateToFilter.value = '';
+          } else if (currentDatePreset === 'today') {
+            dateFromFilter.value = toLocalYmd(today);
+            dateToFilter.value = toLocalYmd(today);
+          } else if (currentDatePreset === '7d') {
+            const past = new Date(today);
+            past.setDate(today.getDate() - 6);
+            dateFromFilter.value = toLocalYmd(past);
+            dateToFilter.value = toLocalYmd(today);
+          } else if (currentDatePreset === '30d') {
+            const past = new Date(today);
+            past.setDate(today.getDate() - 29);
+            dateFromFilter.value = toLocalYmd(past);
+            dateToFilter.value = toLocalYmd(today);
+          }
+          updateDateButtonLabel();
+          applyFilters();
+        });
+      });
+
+      [dateFromFilter, dateToFilter].forEach((el) => {
+        el.addEventListener('change', () => {
+          currentDatePreset = 'custom';
+          updateDateButtonLabel();
+          applyFilters();
+        });
+      });
+
+      searchFilter.addEventListener('input', applyFilters);
+      clearSearchBtn.addEventListener('click', () => {
+        searchFilter.value = '';
+        applyFilters();
+        searchFilter.focus();
       });
 
       resetFiltersBtn.addEventListener('click', () => {
         searchFilter.value = '';
-        categoryFilter.value = '';
+        catDD.setValue('');
         populateTaskOptions();
-        taskFilter.value = '';
-        nameFilter.value = '';
+        taskDD.setValue('');
+        nameDD.setValue('');
         dateFromFilter.value = '';
         dateToFilter.value = '';
-        sortFilter.value = 'newest';
-        applyFilters();
+        currentDatePreset = 'all';
+        updateDateButtonLabel();
+        currentSort = 'newest';
+        document.querySelector('.sort-btn[data-sort="newest"]').click();
       });
 
       // Auto-login if PIN is already in sessionStorage
