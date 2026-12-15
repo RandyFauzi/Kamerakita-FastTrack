@@ -309,6 +309,13 @@
             </div>
           </div>
 
+          <!-- Status Done Pill Group -->
+          <div class="inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/70" role="group" aria-label="Status Upload 1618">
+            <button type="button" data-status-filter="all" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all bg-white text-[#0369a1] shadow-2xs">Semua</button>
+            <button type="button" data-status-filter="todo" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Belum Done</button>
+            <button type="button" data-status-filter="done" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Sudah Done</button>
+          </div>
+
           <button
             id="resetFiltersBtn"
             type="button"
@@ -330,6 +337,8 @@
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50/80 text-slate-600 border-b border-slate-200/80">
               <tr>
+                <th class="px-3 py-3.5 font-semibold text-center w-14">Done</th>
+                <th class="px-3 py-3.5 font-semibold w-32">ID</th>
                 <th class="px-4 py-3.5 font-semibold">Waktu</th>
                 <th class="px-4 py-3.5 font-semibold">Kontributor</th>
                 <th class="px-4 py-3.5 font-semibold">Aktivitas / Task</th>
@@ -423,6 +432,7 @@
 
       let currentSort = 'newest';
       let currentDatePreset = 'all';
+      let currentStatusFilter = 'all';
 
       // Reusable Custom Searchable Dropdown Factory
       function createCustomDropdown(rootId, defaultLabel, onChange) {
@@ -586,11 +596,13 @@
         clearSearchBtn.classList.toggle('hidden', !searchFilter.value);
         clearSearchBtn.classList.toggle('flex', Boolean(searchFilter.value));
 
-        const hasActiveFilter = Boolean(term || cat || task || name || dateFrom || dateTo || sortBy !== 'newest');
+        const hasActiveFilter = Boolean(term || cat || task || name || dateFrom || dateTo || sortBy !== 'newest' || currentStatusFilter !== 'all');
         resetFiltersBtn.classList.toggle('hidden', !hasActiveFilter);
         resetFiltersBtn.classList.toggle('inline-flex', hasActiveFilter);
 
         let filtered = allRows.filter((r) => {
+          if (currentStatusFilter === 'done' && !r.is_done) return false;
+          if (currentStatusFilter === 'todo' && r.is_done) return false;
           if (cat && r.task_category !== cat) return false;
           if (task && r.task_name !== task) return false;
           if (name && r.full_name !== name) return false;
@@ -604,7 +616,10 @@
 
           if (term) {
             const hay = [
+              r.custom_id,
               r.full_name,
+              r.device_model,
+              r.city,
               r.record_location,
               r.task_name,
               r.task_category,
@@ -643,9 +658,33 @@
           const dateLabel = dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
           const timeLabel = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
           const origName = r.original_filename || r.drive_filename || '';
+          const isDone = Boolean(r.is_done);
+          const customId = r.custom_id || '';
 
           return `
-            <tr class="hover:bg-sky-50/40 transition-colors">
+            <tr class="${isDone ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-sky-50/40'} transition-colors">
+              <td class="px-3 py-3.5 text-center">
+                <input
+                  type="checkbox"
+                  data-done-id="${esc(r.id)}"
+                  ${isDone ? 'checked' : ''}
+                  title="Tandai sudah upload ke 1618"
+                  class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+              </td>
+              <td class="px-3 py-3.5">
+                <div class="relative flex items-center">
+                  <input
+                    type="text"
+                    data-custom-id-input="${esc(r.id)}"
+                    value="${esc(customId)}"
+                    placeholder="KK-001"
+                    maxlength="64"
+                    class="w-24 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-800 bg-white/80 focus:bg-white focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+                  />
+                  <span data-id-saved="${esc(r.id)}" class="hidden ml-1 text-[10px] font-bold text-emerald-600">✓</span>
+                </div>
+              </td>
               <td class="px-4 py-3.5 whitespace-nowrap">
                 <div class="font-medium text-slate-700">${esc(dateLabel)}</div>
                 <div class="text-[11px] text-slate-400">${esc(timeLabel)}</div>
@@ -712,7 +751,7 @@
           `;
         }).join('') || `
           <tr>
-            <td colspan="7" class="px-4 py-12 text-center text-slate-400">
+            <td colspan="9" class="px-4 py-12 text-center text-slate-400">
               Tidak ada rekaman yang cocok dengan filter saat ini.
             </td>
           </tr>
@@ -777,6 +816,69 @@
         } finally {
           confirmDeleteBtn.disabled = false;
           confirmDeleteBtn.textContent = 'Ya, Hapus Permanen';
+        }
+      });
+
+      async function saveAdminMeta(id, payload) {
+        const savedPin = sessionStorage.getItem(SESSION_PIN_KEY) || '';
+        const res = await fetch('api.php?action=update_admin_meta', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Pin': savedPin,
+          },
+          body: JSON.stringify({ id, ...payload }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Gagal menyimpan perubahan.');
+        }
+        const idx = allRows.findIndex((r) => r.id === id);
+        if (idx !== -1 && data.submission) {
+          allRows[idx] = { ...allRows[idx], ...data.submission };
+        }
+        return data.submission;
+      }
+
+      tableBody.addEventListener('change', async (e) => {
+        const doneCb = e.target.closest('[data-done-id]');
+        if (doneCb) {
+          const id = doneCb.getAttribute('data-done-id');
+          const checked = doneCb.checked;
+          doneCb.disabled = true;
+          try {
+            await saveAdminMeta(id, { is_done: checked });
+            applyFilters();
+          } catch (err) {
+            doneCb.checked = !checked;
+            alert(err.message);
+          } finally {
+            doneCb.disabled = false;
+          }
+          return;
+        }
+
+        const idInput = e.target.closest('[data-custom-id-input]');
+        if (idInput) {
+          const id = idInput.getAttribute('data-custom-id-input');
+          const val = idInput.value.trim();
+          const badge = tableBody.querySelector(`[data-id-saved="${id}"]`);
+          try {
+            await saveAdminMeta(id, { custom_id: val });
+            if (badge) {
+              badge.classList.remove('hidden');
+              setTimeout(() => badge.classList.add('hidden'), 1500);
+            }
+          } catch (err) {
+            alert(err.message);
+          }
+        }
+      });
+
+      tableBody.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.matches('[data-custom-id-input]')) {
+          e.preventDefault();
+          e.target.blur();
         }
       });
 
@@ -853,10 +955,12 @@
       });
 
       exportCsvBtn.addEventListener('click', () => {
-        const headers = ['Waktu', 'Nama', 'HP', 'Kota', 'Usaha Aktif', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
+        const headers = ['Done', 'ID', 'Waktu', 'Nama', 'HP', 'Kota', 'Usaha Aktif', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
         const csvLines = [headers.join(',')];
         currentFiltered.forEach((r) => {
           const vals = [
+            r.is_done ? 'Done' : '',
+            r.custom_id || '',
             r.created_at,
             r.full_name,
             r.device_model || '',
@@ -924,7 +1028,7 @@
           const vals = [
             r.original_filename || r.drive_filename || '',
             'video',
-            `c-${pad3(cNum)}`,
+            r.custom_id ? r.custom_id : `c-${pad3(cNum)}`,
             `phone-${pad2(pNum)}`,
             r.device_model || '',
             sessionLocal,
@@ -935,7 +1039,7 @@
             r.working_business || 'no',
             'ID',
             r.city || '',
-            `release-${pad3(cNum)}`,
+            r.custom_id ? `REL-${r.custom_id}` : `release-${pad3(cNum)}`,
             '', '', '', '', '', '', '', ''
           ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
           csvLines.push(vals.join(','));
@@ -1034,6 +1138,19 @@
         searchFilter.focus();
       });
 
+      // Status Done filter pills
+      document.querySelectorAll('.status-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentStatusFilter = btn.getAttribute('data-status-filter') || 'all';
+          document.querySelectorAll('.status-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = 'status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ' +
+              (active ? 'bg-white text-[#0369a1] shadow-2xs' : 'text-slate-600 hover:text-slate-900');
+          });
+          applyFilters();
+        });
+      });
+
       resetFiltersBtn.addEventListener('click', () => {
         searchFilter.value = '';
         catDD.setValue('');
@@ -1044,6 +1161,8 @@
         dateToFilter.value = '';
         currentDatePreset = 'all';
         updateDateButtonLabel();
+        currentStatusFilter = 'all';
+        document.querySelector('.status-btn[data-status-filter="all"]').click();
         currentSort = 'newest';
         document.querySelector('.sort-btn[data-sort="newest"]').click();
       });

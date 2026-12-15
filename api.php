@@ -440,6 +440,58 @@ try {
         jsonResponse(['submissions' => $items]);
     }
 
+    if ($action === 'update_admin_meta' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
+        if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
+            jsonResponse(['error' => 'PIN admin salah.'], 401);
+        }
+
+        $body = readJsonBody();
+        $targetId = trim((string) ($body['id'] ?? ''));
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $targetId)) {
+            jsonResponse(['error' => 'ID rekaman tidak valid.'], 422);
+        }
+
+        if (!is_file(SUBMISSIONS_FILE)) {
+            jsonResponse(['error' => 'Data rekaman tidak ditemukan.'], 404);
+        }
+
+        $lines = file(SUBMISSIONS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $updatedLines = [];
+        $updatedRow = null;
+
+        foreach ($lines as $line) {
+            $row = json_decode($line, true);
+            if (!is_array($row)) {
+                continue;
+            }
+            if (($row['id'] ?? '') === $targetId) {
+                if (array_key_exists('custom_id', $body)) {
+                    $row['custom_id'] = mb_substr(trim((string) $body['custom_id']), 0, 64);
+                }
+                if (array_key_exists('is_done', $body)) {
+                    $row['is_done'] = (bool) $body['is_done'];
+                }
+                $updatedRow = $row;
+                $updatedLines[] = json_encode($row, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            } else {
+                $updatedLines[] = $line;
+            }
+        }
+
+        if ($updatedRow === null) {
+            jsonResponse(['error' => 'Rekaman tidak ditemukan.'], 404);
+        }
+
+        file_put_contents(SUBMISSIONS_FILE, implode("\n", $updatedLines) . "\n", LOCK_EX);
+
+        jsonResponse([
+            'ok' => true,
+            'submission' => $updatedRow,
+        ]);
+    }
+
     if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
