@@ -416,6 +416,69 @@ try {
         jsonResponse(['submissions' => $items]);
     }
 
+    if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
+        if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
+            jsonResponse(['error' => 'PIN admin salah.'], 401);
+        }
+
+        $body = readJsonBody();
+        $targetId = trim((string) ($body['id'] ?? ''));
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $targetId)) {
+            jsonResponse(['error' => 'ID rekaman tidak valid.'], 422);
+        }
+
+        if (!is_file(SUBMISSIONS_FILE)) {
+            jsonResponse(['error' => 'Data rekaman tidak ditemukan.'], 404);
+        }
+
+        $lines = file(SUBMISSIONS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $remaining = [];
+        $found = null;
+
+        foreach ($lines as $line) {
+            $row = json_decode($line, true);
+            if (!is_array($row)) {
+                continue;
+            }
+            if (($row['id'] ?? '') === $targetId) {
+                $found = $row;
+                continue;
+            }
+            $remaining[] = $line;
+        }
+
+        if ($found === null) {
+            jsonResponse(['error' => 'Rekaman tidak ditemukan.'], 404);
+        }
+
+        if (($found['driver'] ?? '') === 'gdrive_resumable' && !empty($found['drive_file_id'])) {
+            $drive = createDriveClient();
+            if ($drive->isConfigured()) {
+                $drive->deleteFile((string) $found['drive_file_id']);
+            }
+        } elseif (!empty($found['object_key'])) {
+            $localFile = LOCAL_STORAGE_DIR . '/' . ltrim((string) $found['object_key'], '/');
+            if (is_file($localFile)) {
+                @unlink($localFile);
+            }
+        }
+
+        $newContent = count($remaining) > 0 ? implode("\n", $remaining) . "\n" : '';
+        file_put_contents(SUBMISSIONS_FILE, $newContent, LOCK_EX);
+
+        $sessionFile = SESSIONS_DIR . "/{$targetId}.json";
+        if (is_file($sessionFile)) {
+            @unlink($sessionFile);
+        }
+
+        jsonResponse([
+            'ok' => true,
+            'deleted_id' => $targetId,
+        ]);
+    }
+
     jsonResponse(['error' => 'Endpoint not found.'], 404);
 } catch (Throwable $e) {
     jsonResponse(['error' => $e->getMessage()], 500);

@@ -201,6 +201,27 @@ final class GoogleDriveService
         throw new RuntimeException('Google Drive response missing Location header.');
     }
 
+    public function deleteFile(string $fileId): void
+    {
+        $cleanId = trim($fileId);
+        if ($cleanId === '') {
+            return;
+        }
+
+        $token = $this->getAccessToken();
+        $url = 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($cleanId) . '?supportsAllDrives=true';
+        [$status, $body] = $this->jsonCurl('DELETE', $url, [
+            "Authorization: Bearer {$token}",
+        ]);
+
+        // 204/200 = deleted, 404 = already deleted/missing on Drive
+        if ($status === 204 || $status === 200 || $status === 404) {
+            return;
+        }
+
+        throw new RuntimeException("Failed to delete Drive file ({$status}): {$body}");
+    }
+
     /**
      * @param  array<int, string>  $headers
      * @return array{0:int, 1:string}
