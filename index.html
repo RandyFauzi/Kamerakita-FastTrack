@@ -165,10 +165,10 @@
           </div>
         </div>
 
-        <!-- 2b. Where they record (Lokasi / Tempat Rekaman) -->
+        <!-- 2b. Lokasi / Tempat Rekaman -->
         <div class="flex flex-col gap-2">
           <label for="recordLocation" class="text-[12px] font-medium text-[#404040]">
-            Where they record (Lokasi / Tempat Rekaman) <span class="text-red-500">*</span>
+            Lokasi / Tempat Rekaman <span class="text-red-500">*</span>
           </label>
           <input
             id="recordLocation"
@@ -176,7 +176,7 @@
             type="text"
             required
             maxlength="150"
-            placeholder="Contoh: Repair Shop, Bengkel, Dapur, Rumah"
+            placeholder="Contoh: Bengkel Servis, Workshop, Pabrik, Laboratorium, Gudang"
             class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
           />
         </div>
@@ -248,6 +248,30 @@
           </p>
         </div>
 
+        <!-- 5. Persetujuan Aturan Rekaman (Wajib buka pop-up dulu) -->
+        <div class="rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] p-3">
+          <div class="flex items-start gap-2.5">
+            <input
+              id="rulesAgreeCheckbox"
+              type="checkbox"
+              disabled
+              class="mt-0.5 h-4 w-4 rounded border-[#cbd5e1] text-[#0284c7] focus:ring-[#0284c7] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            />
+            <div class="text-[11px] leading-relaxed text-[#334155]">
+              <label for="rulesAgreeCheckbox" id="rulesAgreeLabel" class="cursor-pointer select-none">
+                Saya menyatakan video ini <strong>asli dari kamera HP</strong> (tanpa edit/kompres/WhatsApp) dan bukan termasuk konten yang dilarang.
+              </label>
+              <button
+                type="button"
+                id="openRulesModalBtn"
+                class="mt-1 inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:text-[#0369a1] underline underline-offset-2"
+              >
+                Baca daftar aturan &amp; konten yang tidak diterima →
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- Submit & Cancel Buttons -->
         <div class="flex flex-col gap-2.5 pt-2">
           <button
@@ -294,8 +318,76 @@
       <p class="mt-6 text-center text-[11px] text-[#94a3b8]">
         KameraKita FastTrack • Google Drive Resumable Upload
       </p>
+      <!-- Footer -->
+      <p class="mt-6 text-center text-[11px] text-[#94a3b8]">
+        KameraKita FastTrack • Google Drive Resumable Upload
+      </p>
     </div>
   </main>
+
+  <!-- Modal Aturan & Konten Tidak Diterima -->
+  <div
+    id="rulesModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="rulesModalTitle"
+    class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4"
+  >
+    <div class="w-full max-w-[430px] bg-white rounded-t-[24px] sm:rounded-[24px] border border-[#e7e7e7] shadow-xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 pt-5 pb-3 border-b border-[#f1f5f9] flex items-center justify-between gap-3">
+        <div>
+          <h2 id="rulesModalTitle" class="text-[15px] font-semibold text-[#0f172a]">
+            Aturan &amp; Konten yang Tidak Diterima
+          </h2>
+          <p class="text-[11px] text-[#64748b] mt-0.5">
+            Harap baca sampai selesai sebelum mencentang persetujuan.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="closeRulesModalBtn"
+          aria-label="Tutup"
+          class="w-8 h-8 rounded-full bg-[#f1f5f9] text-[#475569] hover:bg-[#e2e8f0] flex items-center justify-center text-sm shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto task-scroll space-y-4 text-[12px] leading-relaxed text-[#334155]">
+        <div class="rounded-[10px] bg-[#f0f9ff] border border-[#bae6fd] p-3 text-[#075985]">
+          <p class="font-semibold mb-1">Wajib Video Asli (Untouched):</p>
+          <p class="text-[11px]">
+            Gunakan file video asli langsung dari kamera HP. Jangan diedit, dipotong (trim), dikompres, atau dikirim ulang melalui WhatsApp / Google Photos.
+          </p>
+        </div>
+
+        <div>
+          <p class="font-semibold text-red-700 mb-2">Konten yang TIDAK Diterima:</p>
+          <ul class="space-y-2 list-disc pl-4 text-[11.5px] text-[#334155]">
+            <li>Pekerjaan HVAC (servis AC/pendingin ruangan) dan pangkas rambut (<em>barbering</em>).</li>
+            <li>Pekerjaan rumah tangga (bersih-bersih, mencuci baju, mencuci piring, merapikan barang, mengurus hewan peliharaan, <em>packing</em>).</li>
+            <li>Olahraga, menyetir, atau mengoperasikan kendaraan <strong>(memperbaiki kendaraan diperbolehkan)</strong>.</li>
+            <li>Tur renovasi rumah, berkebun umum, memelihara ikan, atau review gadget.</li>
+            <li>Kerajinan tanpa tahapan kerja yang jelas, fotografi, atau pembuatan miniatur/model skala.</li>
+            <li>Memasak atau membuat kue rumahan, kecantikan, dan kebugaran (<em>fitness</em>).</li>
+            <li>Gerakan yang sama diulang-ulang, atau rekaman yang hampir identik/salinan klip lain.</li>
+            <li>Melibatkan siapa pun di bawah usia 18 tahun, ketelanjangan, kekerasan, kata-kata kasar berat, iklan, atau rekam medis.</li>
+            <li>Rekaman lama (<em>old footage</em>), atau video yang pernah ditayangkan, dijual, maupun dilisensikan di tempat lain.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-[#f1f5f9] bg-[#f8fafc]">
+        <button
+          type="button"
+          id="confirmRulesBtn"
+          class="btn-primary-gradient font-figtree font-medium text-[14px] text-white rounded-[16px] px-4 py-3 w-full shadow-sm"
+        >
+          Saya Sudah Membaca &amp; Setuju
+        </button>
+      </div>
+    </div>
+  </div>
 
   <script>
     (() => {
@@ -342,6 +434,42 @@
       const successView = document.getElementById('successView');
       const successSummary = document.getElementById('successSummary');
       const uploadAnotherBtn = document.getElementById('uploadAnotherBtn');
+
+      const rulesAgreeCheckbox = document.getElementById('rulesAgreeCheckbox');
+      const rulesAgreeLabel = document.getElementById('rulesAgreeLabel');
+      const openRulesModalBtn = document.getElementById('openRulesModalBtn');
+      const rulesModal = document.getElementById('rulesModal');
+      const closeRulesModalBtn = document.getElementById('closeRulesModalBtn');
+      const confirmRulesBtn = document.getElementById('confirmRulesBtn');
+      let hasReadRules = false;
+
+      function openRulesModal() {
+        rulesModal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeRulesModal() {
+        rulesModal.classList.add('hidden');
+        document.body.style.overflow = '';
+      }
+
+      openRulesModalBtn.addEventListener('click', openRulesModal);
+      closeRulesModalBtn.addEventListener('click', closeRulesModal);
+      rulesModal.addEventListener('click', (e) => {
+        if (e.target === rulesModal) closeRulesModal();
+      });
+      rulesAgreeLabel.addEventListener('click', (e) => {
+        if (!hasReadRules) {
+          e.preventDefault();
+          openRulesModal();
+        }
+      });
+      confirmRulesBtn.addEventListener('click', () => {
+        hasReadRules = true;
+        rulesAgreeCheckbox.disabled = false;
+        rulesAgreeCheckbox.checked = true;
+        closeRulesModal();
+      });
 
       function showAlert(message, type = 'error') {
         alertBox.textContent = message;
@@ -867,6 +995,11 @@
         if (!durationText) {
           showAlert('Durasi video wajib diisi.');
           durationTextInput.focus();
+          return;
+        }
+        if (!hasReadRules || !rulesAgreeCheckbox.checked) {
+          showAlert('Harap baca pop-up aturan & konten yang tidak diterima terlebih dahulu, lalu setujui.');
+          openRulesModal();
           return;
         }
 
