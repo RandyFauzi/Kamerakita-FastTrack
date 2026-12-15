@@ -823,29 +823,59 @@
         throw new Error(`Status check HTTP ${res.status}`);
       }
 
-      async function uploadDriveChunkWithRetry(resumableUri, blob, start, end, totalSize, signal) {
+      async function uploadDriveChunkWithRetry(resumableUri, blob, start, end, totalSize, signal, onChunkProgress) {
         let lastErr = null;
         for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
           try {
-            const res = await fetch(resumableUri, {
-              method: 'PUT',
-              headers: {
-                'Content-Range': `bytes ${start}-${end - 1}/${totalSize}`,
-              },
-              body: blob,
-              signal,
-            });
+            const result = await new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open('PUT', resumableUri, true);
+              xhr.setRequestHeader('Content-Range', `bytes ${start}-${end - 1}/${totalSize}`);
+              xhr.timeout = 15 * 60 * 1000; // 15 min max per chunk on slow networks
 
-            // 308 Resume Incomplete = chunk accepted, continue to next chunk
-            if (res.status === 308) {
-              return { done: false };
-            }
-            if (res.ok) {
-              const data = await res.json().catch(() => ({}));
-              return { done: true, file: data };
-            }
-            throw new Error(`HTTP ${res.status}`);
+              const onAbort = () => xhr.abort();
+              signal.addEventListener('abort', onAbort, { once: true });
+
+              xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable && typeof onChunkProgress === 'function') {
+                  onChunkProgress(ev.loaded);
+                }
+              };
+
+              xhr.onload = () => {
+                signal.removeEventListener('abort', onAbort);
+                if (xhr.status === 308) {
+                  resolve({ done: false });
+                  return;
+                }
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  let data = {};
+                  try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                  resolve({ done: true, file: data });
+                  return;
+                }
+                reject(new Error(`HTTP ${xhr.status}`));
+              };
+
+              xhr.onerror = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('Network error'));
+              };
+
+              xhr.ontimeout = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('Chunk upload timeout'));
+              };
+
+              xhr.onabort = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new DOMException('Aborted', 'AbortError'));
+              };
+
+              xhr.send(blob);
+            });
+            return result;
           } catch (err) {
             if (err.name === 'AbortError') throw err;
             lastErr = err;
@@ -965,17 +995,35 @@
         let driveWebViewLink = alreadyCompletedFile?.webViewLink || '';
 
         if (sessionData.driver === 'gdrive_resumable') {
+          // Adaptive chunk size (multiples of 256 KB): starts at 8 MB, scales up to 32 MB / 64 MB on fast links
+          let adaptiveChunkSize = chunkSize; // 8 MB initial
           while (offset < file.size) {
-            const end = Math.min(offset + chunkSize, file.size);
+            const end = Math.min(offset + adaptiveChunkSize, file.size);
             const blob = file.slice(offset, end);
+            const chunkStartedAt = Date.now();
             const result = await uploadDriveChunkWithRetry(
               sessionData.resumableUri,
               blob,
               offset,
               end,
               file.size,
-              signal
+              signal,
+              (loadedInChunk) => {
+                onProgress(offset + loadedInChunk);
+              }
             );
+            const chunkElapsedSec = Math.max(0.1, (Date.now() - chunkStartedAt) / 1000);
+            const chunkSpeedMBps = (end - offset) / chunkElapsedSec / (1024 * 1024);
+
+            // Scale chunk size dynamically based on real-time internet speed
+            if (chunkSpeedMBps >= 3.0) {
+              adaptiveChunkSize = 64 * 1024 * 1024; // 64 MB (fewest HTTP roundtrips)
+            } else if (chunkSpeedMBps >= 1.0) {
+              adaptiveChunkSize = 32 * 1024 * 1024; // 32 MB
+            } else {
+              adaptiveChunkSize = 8 * 1024 * 1024;  // 8 MB (safe on slow links)
+            }
+
             offset = end;
             onProgress(offset);
             if (result.done && result.file) {
