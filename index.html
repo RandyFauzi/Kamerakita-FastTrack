@@ -181,6 +181,55 @@
           />
         </div>
 
+        <!-- 2c. Kota & Merk/Tipe HP -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-2">
+            <label for="cityInput" class="text-[12px] font-medium text-[#404040]">
+              Kota <span class="text-red-500">*</span>
+            </label>
+            <input
+              id="cityInput"
+              name="city"
+              type="text"
+              required
+              maxlength="100"
+              placeholder="Contoh: Jakarta"
+              class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="deviceModelInput" class="text-[12px] font-medium text-[#404040]">
+              Merk &amp; Tipe HP <span class="text-red-500">*</span>
+            </label>
+            <input
+              id="deviceModelInput"
+              name="device_model"
+              type="text"
+              required
+              maxlength="100"
+              placeholder="Contoh: Samsung S23"
+              class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+            />
+          </div>
+        </div>
+
+        <!-- 2d. Direkam di Tempat Usaha Aktif? -->
+        <div class="flex flex-col gap-2">
+          <label class="text-[12px] font-medium text-[#404040]">
+            Direkam di tempat usaha aktif oleh pekerjanya? <span class="text-red-500">*</span>
+          </label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="flex items-center gap-2 border border-[#e7e7e7] rounded-[6px] px-3 py-2 text-[12px] cursor-pointer hover:bg-[#f8fcff] has-[:checked]:border-[#0284c7] has-[:checked]:bg-[#f0f9ff]">
+              <input type="radio" name="working_business" value="yes" checked class="text-[#0284c7] focus:ring-[#0284c7]" />
+              <span>Ya (Usaha Aktif)</span>
+            </label>
+            <label class="flex items-center gap-2 border border-[#e7e7e7] rounded-[6px] px-3 py-2 text-[12px] cursor-pointer hover:bg-[#f8fcff] has-[:checked]:border-[#0284c7] has-[:checked]:bg-[#f0f9ff]">
+              <input type="radio" name="working_business" value="no" class="text-[#0284c7] focus:ring-[#0284c7]" />
+              <span>Tidak</span>
+            </label>
+          </div>
+        </div>
+
         <!-- 3. Upload File Video -->
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
@@ -403,6 +452,8 @@
       const alertBox = document.getElementById('alertBox');
       const fullNameInput = document.getElementById('fullName');
       const recordLocationInput = document.getElementById('recordLocation');
+      const cityInput = document.getElementById('cityInput');
+      const deviceModelInput = document.getElementById('deviceModelInput');
       const selectedTaskInput = document.getElementById('selectedTask');
       const taskTrigger = document.getElementById('taskTrigger');
       const taskTriggerText = document.getElementById('taskTriggerText');
@@ -861,6 +912,13 @@
         }
 
         if (!sessionData) {
+          const recDate = file.lastModified ? new Date(file.lastModified) : new Date();
+          const pad2 = (n) => String(n).padStart(2, '0');
+          const sessionStartLocal = `${recDate.getFullYear()}-${pad2(recDate.getMonth() + 1)}-${pad2(recDate.getDate())}T${pad2(recDate.getHours())}:${pad2(recDate.getMinutes())}:${pad2(recDate.getSeconds())}`;
+          const tzMin = -recDate.getTimezoneOffset();
+          const tzSign = tzMin >= 0 ? '+' : '-';
+          const utcOffset = `${tzSign}${pad2(Math.floor(Math.abs(tzMin) / 60))}:${pad2(Math.abs(tzMin) % 60)}`;
+
           const initRes = await fetch('api.php?action=init', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -868,6 +926,11 @@
             body: JSON.stringify({
               full_name: meta.fullName,
               record_location: meta.recordLocation,
+              city: meta.city,
+              device_model: meta.deviceModel,
+              working_business: meta.workingBusiness,
+              utc_offset: utcOffset,
+              session_start_local: sessionStartLocal,
               task_name: meta.taskName,
               duration_seconds: item.durationSeconds || meta.fallbackSeconds,
               duration_text: item.durationText || meta.durationText,
@@ -965,6 +1028,9 @@
 
         const fullName = fullNameInput.value.trim();
         const recordLocation = recordLocationInput.value.trim();
+        const city = cityInput.value.trim();
+        const deviceModel = deviceModelInput.value.trim();
+        const workingBusiness = (document.querySelector('input[name="working_business"]:checked')?.value || 'yes');
         const taskName = selectedTaskInput.value.trim();
         const durationText = durationTextInput.value.trim();
         const fallbackSeconds = parseInt(durationSecondsInput.value || '0', 10) || 0;
@@ -980,8 +1046,18 @@
           return;
         }
         if (!recordLocation) {
-          showAlert('Lokasi / tempat rekaman wajib diisi (misal: Repair Shop).');
+          showAlert('Lokasi / tempat rekaman wajib diisi (misal: Bengkel Servis).');
           recordLocationInput.focus();
+          return;
+        }
+        if (!city) {
+          showAlert('Kota wajib diisi.');
+          cityInput.focus();
+          return;
+        }
+        if (!deviceModel) {
+          showAlert('Merk & tipe HP wajib diisi.');
+          deviceModelInput.focus();
           return;
         }
         if (selectedFiles.length === 0) {
@@ -1036,7 +1112,7 @@
               selectedFiles[i],
               i,
               selectedFiles.length,
-              { fullName, recordLocation, taskName, durationText, fallbackSeconds },
+              { fullName, recordLocation, city, deviceModel, workingBusiness, taskName, durationText, fallbackSeconds },
               (bytesDone) => {
                 perFileUploaded[i] = bytesDone;
                 updateGlobalProgress(i);

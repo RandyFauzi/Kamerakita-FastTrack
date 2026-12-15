@@ -56,12 +56,23 @@
         <button
           id="exportCsvBtn"
           type="button"
-          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-xs font-medium text-[#0369a1] hover:bg-sky-100"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
           </svg>
-          <span>Export CSV</span>
+          <span>CSV Rekap</span>
+        </button>
+
+        <button
+          id="export1618Btn"
+          type="button"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-xs font-semibold text-[#0369a1] hover:bg-sky-100"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span>Export CSV (1618)</span>
         </button>
 
         <a
@@ -390,6 +401,7 @@
 
       const refreshBtn = document.getElementById('refreshBtn');
       const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const export1618Btn = document.getElementById('export1618Btn');
       const logoutBtn = document.getElementById('logoutBtn');
 
       const kpiCount = document.getElementById('kpiCount');
@@ -640,6 +652,7 @@
               </td>
               <td class="px-4 py-3.5">
                 <div class="font-semibold text-slate-900">${esc(r.full_name)}</div>
+                ${r.device_model ? `<div class="text-[11px] text-slate-500">${esc(r.device_model)}</div>` : ''}
                 ${origName ? `<div class="text-[11px] text-slate-400 truncate max-w-[180px]" title="${esc(origName)}">${esc(origName)}</div>` : ''}
               </td>
               <td class="px-4 py-3.5">
@@ -652,6 +665,12 @@
                 ${r.record_location
                   ? `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-medium">${esc(r.record_location)}</span>`
                   : '<span class="text-slate-300">—</span>'}
+                ${(r.city || r.working_business === 'yes') ? `
+                  <div class="text-[10px] text-slate-500 mt-1 flex items-center gap-1.5">
+                    ${r.city ? `<span>${esc(r.city)}</span>` : ''}
+                    ${r.working_business === 'yes' ? '<span class="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">Usaha Aktif</span>' : ''}
+                  </div>
+                ` : ''}
               </td>
               <td class="px-4 py-3.5 whitespace-nowrap font-medium text-slate-700">
                 ${esc(r.duration_text || '-')}
@@ -799,6 +818,7 @@
         dashboardView.classList.remove('hidden');
         refreshBtn.classList.replace('hidden', 'inline-flex');
         exportCsvBtn.classList.replace('hidden', 'inline-flex');
+        export1618Btn.classList.replace('hidden', 'inline-flex');
         logoutBtn.classList.remove('hidden');
 
         populateFilterOptions();
@@ -833,12 +853,15 @@
       });
 
       exportCsvBtn.addEventListener('click', () => {
-        const headers = ['Waktu', 'Nama', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
+        const headers = ['Waktu', 'Nama', 'HP', 'Kota', 'Usaha Aktif', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
         const csvLines = [headers.join(',')];
         currentFiltered.forEach((r) => {
           const vals = [
             r.created_at,
             r.full_name,
+            r.device_model || '',
+            r.city || '',
+            r.working_business || '',
             r.task_category,
             r.task_name,
             r.record_location || '',
@@ -849,11 +872,80 @@
           ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
           csvLines.push(vals.join(','));
         });
-        const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = `fasttrack-rekap-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      export1618Btn.addEventListener('click', () => {
+        const headers = [
+          'filename', 'clip_part', 'contributor_id', 'unit_serial', 'device_model',
+          'session_start_local', 'utc_offset', 'task_category', 'activity',
+          'environment', 'working_business', 'country', 'city', 'consent_reference',
+          'narration_style', 'narrator_id', 'narrator_role', 'narration_language',
+          'belongs_to', 'split_of', 'split_offset_seconds', 'notes'
+        ];
+
+        // Deterministic anonymized IDs (c-001, phone-01, release-001) across allRows
+        const contributorMap = new Map();
+        const phoneMap = new Map();
+        const sortedAll = [...allRows].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        sortedAll.forEach((r) => {
+          const cKey = String(r.full_name || 'unknown').trim().toLowerCase();
+          if (!contributorMap.has(cKey)) {
+            contributorMap.set(cKey, contributorMap.size + 1);
+          }
+          const pKey = `${cKey}::${String(r.device_model || 'phone').trim().toLowerCase()}`;
+          if (!phoneMap.has(pKey)) {
+            phoneMap.set(pKey, phoneMap.size + 1);
+          }
+        });
+
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const pad3 = (n) => String(n).padStart(3, '0');
+
+        const csvLines = [headers.join(',')];
+        currentFiltered.forEach((r) => {
+          const cKey = String(r.full_name || 'unknown').trim().toLowerCase();
+          const cNum = contributorMap.get(cKey) || 1;
+          const pKey = `${cKey}::${String(r.device_model || 'phone').trim().toLowerCase()}`;
+          const pNum = phoneMap.get(pKey) || 1;
+
+          let sessionLocal = r.session_start_local || '';
+          if (!sessionLocal && r.created_at) {
+            const d = new Date(r.created_at);
+            sessionLocal = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+          }
+
+          const vals = [
+            r.original_filename || r.drive_filename || '',
+            'video',
+            `c-${pad3(cNum)}`,
+            `phone-${pad2(pNum)}`,
+            r.device_model || '',
+            sessionLocal,
+            r.utc_offset || '+08:00',
+            r.task_category || '',
+            r.task_name || '',
+            r.record_location || '',
+            r.working_business || 'no',
+            'ID',
+            r.city || '',
+            `release-${pad3(cNum)}`,
+            '', '', '', '', '', '', '', ''
+          ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+          csvLines.push(vals.join(','));
+        });
+
+        const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `1618-batch-sheet-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
       });

@@ -128,6 +128,14 @@ try {
 
         $fullName = trim((string) ($body['full_name'] ?? ''));
         $recordLocation = trim((string) ($body['record_location'] ?? ''));
+        $city = trim((string) ($body['city'] ?? ''));
+        $deviceModel = trim((string) ($body['device_model'] ?? ''));
+        $workingBusiness = strtolower(trim((string) ($body['working_business'] ?? 'no')));
+        if (!in_array($workingBusiness, ['yes', 'no'], true)) {
+            $workingBusiness = 'no';
+        }
+        $utcOffset = trim((string) ($body['utc_offset'] ?? '+08:00'));
+        $sessionStartLocal = trim((string) ($body['session_start_local'] ?? ''));
         $taskName = trim((string) ($body['task_name'] ?? ''));
         $durationText = trim((string) ($body['duration_text'] ?? ''));
         $durationSeconds = (int) ($body['duration_seconds'] ?? 0);
@@ -140,6 +148,12 @@ try {
         }
         if ($recordLocation === '' || mb_strlen($recordLocation) > 150) {
             jsonResponse(['error' => 'Lokasi / tempat rekaman wajib diisi (maks 150 karakter).'], 422);
+        }
+        if ($city === '' || mb_strlen($city) > 100) {
+            jsonResponse(['error' => 'Kota tempat rekaman wajib diisi (maks 100 karakter).'], 422);
+        }
+        if ($deviceModel === '' || mb_strlen($deviceModel) > 100) {
+            jsonResponse(['error' => 'Merk & tipe HP wajib diisi (maks 100 karakter).'], 422);
         }
         if (!TasksCatalog::isValidTask($taskName)) {
             jsonResponse(['error' => 'Aktivitas/Task tidak valid. Pilih dari daftar.'], 422);
@@ -190,6 +204,11 @@ try {
                 'created_at' => gmdate('c'),
                 'full_name' => $fullName,
                 'record_location' => $recordLocation,
+                'city' => $city,
+                'device_model' => $deviceModel,
+                'working_business' => $workingBusiness,
+                'utc_offset' => $utcOffset,
+                'session_start_local' => $sessionStartLocal,
                 'task_category' => $taskCategory,
                 'task_name' => $taskName,
                 'duration_seconds' => max(0, $durationSeconds),
@@ -349,6 +368,11 @@ try {
             'created_at' => $session['completed_at'],
             'full_name' => $session['full_name'],
             'record_location' => $session['record_location'] ?? '',
+            'city' => $session['city'] ?? '',
+            'device_model' => $session['device_model'] ?? '',
+            'working_business' => $session['working_business'] ?? 'no',
+            'utc_offset' => $session['utc_offset'] ?? '+08:00',
+            'session_start_local' => $session['session_start_local'] ?? '',
             'task_category' => $session['task_category'],
             'task_name' => $session['task_name'],
             'duration_seconds' => $session['duration_seconds'],
