@@ -127,6 +127,7 @@ try {
         $body = readJsonBody();
 
         $fullName = trim((string) ($body['full_name'] ?? ''));
+        $recordLocation = trim((string) ($body['record_location'] ?? ''));
         $taskName = trim((string) ($body['task_name'] ?? ''));
         $durationText = trim((string) ($body['duration_text'] ?? ''));
         $durationSeconds = (int) ($body['duration_seconds'] ?? 0);
@@ -136,6 +137,9 @@ try {
 
         if ($fullName === '' || mb_strlen($fullName) > 120) {
             jsonResponse(['error' => 'Nama lengkap wajib diisi (maks 120 karakter).'], 422);
+        }
+        if ($recordLocation === '' || mb_strlen($recordLocation) > 150) {
+            jsonResponse(['error' => 'Lokasi / tempat rekaman wajib diisi (maks 150 karakter).'], 422);
         }
         if (!TasksCatalog::isValidTask($taskName)) {
             jsonResponse(['error' => 'Aktivitas/Task tidak valid. Pilih dari daftar.'], 422);
@@ -185,6 +189,7 @@ try {
                 'status' => 'uploading',
                 'created_at' => gmdate('c'),
                 'full_name' => $fullName,
+                'record_location' => $recordLocation,
                 'task_category' => $taskCategory,
                 'task_name' => $taskName,
                 'duration_seconds' => max(0, $durationSeconds),
@@ -343,6 +348,7 @@ try {
             'id' => $session['id'],
             'created_at' => $session['completed_at'],
             'full_name' => $session['full_name'],
+            'record_location' => $session['record_location'] ?? '',
             'task_category' => $session['task_category'],
             'task_name' => $session['task_name'],
             'duration_seconds' => $session['duration_seconds'],

@@ -165,6 +165,22 @@
           </div>
         </div>
 
+        <!-- 2b. Where they record (Lokasi / Tempat Rekaman) -->
+        <div class="flex flex-col gap-2">
+          <label for="recordLocation" class="text-[12px] font-medium text-[#404040]">
+            Where they record (Lokasi / Tempat Rekaman) <span class="text-red-500">*</span>
+          </label>
+          <input
+            id="recordLocation"
+            name="record_location"
+            type="text"
+            required
+            maxlength="150"
+            placeholder="Contoh: Repair Shop, Bengkel, Dapur, Rumah"
+            class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          />
+        </div>
+
         <!-- 3. Upload File Video -->
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
@@ -298,6 +314,7 @@
       const form = document.getElementById('uploadForm');
       const alertBox = document.getElementById('alertBox');
       const fullNameInput = document.getElementById('fullName');
+      const recordLocationInput = document.getElementById('recordLocation');
       const selectedTaskInput = document.getElementById('selectedTask');
       const taskTrigger = document.getElementById('taskTrigger');
       const taskTriggerText = document.getElementById('taskTriggerText');
@@ -726,6 +743,7 @@
             signal,
             body: JSON.stringify({
               full_name: meta.fullName,
+              record_location: meta.recordLocation,
               task_name: meta.taskName,
               duration_seconds: item.durationSeconds || meta.fallbackSeconds,
               duration_text: item.durationText || meta.durationText,
@@ -822,6 +840,7 @@
         hideAlert();
 
         const fullName = fullNameInput.value.trim();
+        const recordLocation = recordLocationInput.value.trim();
         const taskName = selectedTaskInput.value.trim();
         const durationText = durationTextInput.value.trim();
         const fallbackSeconds = parseInt(durationSecondsInput.value || '0', 10) || 0;
@@ -834,6 +853,11 @@
         if (!taskName) {
           showAlert('Silakan pilih Aktivitas / Task terlebih dahulu.');
           openTaskPanel();
+          return;
+        }
+        if (!recordLocation) {
+          showAlert('Lokasi / tempat rekaman wajib diisi (misal: Repair Shop).');
+          recordLocationInput.focus();
           return;
         }
         if (selectedFiles.length === 0) {
@@ -883,7 +907,7 @@
               selectedFiles[i],
               i,
               selectedFiles.length,
-              { fullName, taskName, durationText, fallbackSeconds },
+              { fullName, recordLocation, taskName, durationText, fallbackSeconds },
               (bytesDone) => {
                 perFileUploaded[i] = bytesDone;
                 updateGlobalProgress(i);
@@ -900,6 +924,7 @@
           successSummary.innerHTML = `
             <p><span class="text-[#64748b]">Nama:</span> <strong>${escapeHtml(fullName)}</strong></p>
             <p><span class="text-[#64748b]">Aktivitas:</span> <strong>${escapeHtml(taskName)}</strong></p>
+            <p><span class="text-[#64748b]">Lokasi:</span> <strong>${escapeHtml(recordLocation)}</strong></p>
             <p><span class="text-[#64748b]">Total Video:</span> <strong>${results.length} file</strong></p>
             <p><span class="text-[#64748b]">Total Ukuran:</span> <strong>${formatBytes(totalAllBytes)}</strong></p>
           `;

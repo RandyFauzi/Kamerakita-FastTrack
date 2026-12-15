@@ -43,6 +43,7 @@ function doPost(e) {
   sheet.appendRow([
     data.created_at,
     data.full_name,
+    data.record_location,
     data.task_category,
     data.task_name,
     data.duration_text,
