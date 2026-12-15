@@ -239,20 +239,26 @@
             <span class="text-[11px] text-[#64748b]">Maks 5 file • 10 GB/file</span>
           </div>
 
-          <label
-            for="videoInput"
+          <div
             id="dropZone"
-            class="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#bae6fd] bg-[#f8fcff] hover:bg-[#f0f9ff] rounded-[10px] p-4 cursor-pointer transition-colors text-center"
+            class="relative flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#bae6fd] bg-[#f8fcff] hover:bg-[#f0f9ff] rounded-[10px] p-4 cursor-pointer transition-colors text-center overflow-hidden"
           >
-            <div class="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#0284c7] flex items-center justify-center">
+            <input
+              id="videoInput"
+              type="file"
+              accept="video/*,.mov,.mp4,.m4v,.webm,.mkv,.avi"
+              multiple
+              aria-label="Pilih file video"
+              class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+            />
+            <div class="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#0284c7] flex items-center justify-center pointer-events-none">
               <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
             </div>
-            <span class="text-[12px] font-medium text-[#0369a1]">Ketuk untuk pilih video dari HP</span>
-            <span class="text-[11px] text-[#64748b]">MP4, MOV, WEBM, MKV</span>
-          </label>
-          <input id="videoInput" type="file" accept="video/*" multiple class="hidden" />
+            <span class="text-[12px] font-medium text-[#0369a1] pointer-events-none">Ketuk untuk pilih video dari HP</span>
+            <span class="text-[11px] text-[#64748b] pointer-events-none">MP4, MOV, WEBM, MKV</span>
+          </div>
 
           <!-- Selected Files Preview -->
           <div id="selectedFilesList" class="hidden flex-col gap-2 mt-1"></div>
