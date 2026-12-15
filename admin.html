@@ -177,7 +177,7 @@
             <input
               id="searchFilter"
               type="text"
-              placeholder="Cari nama, task, lokasi rekaman, nama file..."
+              placeholder="Cari ID (KK-001), nama, task, lokasi, nama file..."
               class="w-full border border-slate-200 rounded-xl pl-10 pr-8 py-2 text-xs bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] transition-colors"
             />
             <button
@@ -621,8 +621,12 @@
           }
 
           if (term) {
+            const tokens = term.split(/\s+/).filter(Boolean);
+            const rawId = String(r.custom_id || '').toLowerCase();
+            const compactId = rawId.replace(/[\s\-_]+/g, '');
             const hay = [
-              r.custom_id,
+              rawId,
+              compactId,
               r.full_name,
               r.device_model,
               r.city,
@@ -631,8 +635,14 @@
               r.task_category,
               r.original_filename,
               r.drive_filename,
+              r.duration_text,
             ].join(' ').toLowerCase();
-            if (!hay.includes(term)) return false;
+
+            const allMatch = tokens.every((tok) => {
+              const compactTok = tok.replace(/[\s\-_]+/g, '');
+              return hay.includes(tok) || (compactTok !== '' && compactId.includes(compactTok));
+            });
+            if (!allMatch) return false;
           }
           return true;
         });
