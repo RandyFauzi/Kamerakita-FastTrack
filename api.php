@@ -492,6 +492,73 @@ try {
         ]);
     }
 
+    if ($action === 'create_manual' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
+        if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
+            jsonResponse(['error' => 'PIN admin salah.'], 401);
+        }
+
+        $body = readJsonBody();
+        $customId = mb_substr(trim((string) ($body['custom_id'] ?? '')), 0, 64);
+        $fullName = trim((string) ($body['full_name'] ?? ''));
+        $taskName = trim((string) ($body['task_name'] ?? ''));
+        $durationText = mb_substr(trim((string) ($body['duration_text'] ?? '')), 0, 20);
+        $videoUrl = trim((string) ($body['video_url'] ?? ''));
+
+        if ($fullName === '' || mb_strlen($fullName) > 120) {
+            jsonResponse(['error' => 'Nama kontributor wajib diisi.'], 422);
+        }
+        if ($taskName === '' || mb_strlen($taskName) > 160) {
+            jsonResponse(['error' => 'Aktivitas / Task wajib dipilih.'], 422);
+        }
+        if ($videoUrl !== '' && !preg_match('#^https?://#i', $videoUrl)) {
+            jsonResponse(['error' => 'Link video harus diawali http:// atau https://.'], 422);
+        }
+
+        $durationSeconds = 0;
+        if ($durationText !== '' && preg_match('/^(?:(\d+):)?(\d{1,2}):(\d{2})$/', $durationText, $m)) {
+            $durationSeconds = ((int) ($m[1] !== '' ? $m[1] : 0)) * 3600 + ((int) $m[2]) * 60 + ((int) $m[3]);
+        }
+
+        $taskCategory = TasksCatalog::findCategory($taskName) ?? 'Manual';
+        $record = [
+            'id' => generateUuidV4(),
+            'created_at' => gmdate('c'),
+            'custom_id' => $customId,
+            'is_done' => false,
+            'full_name' => $fullName,
+            'record_location' => '',
+            'city' => '',
+            'device_model' => '',
+            'working_business' => '',
+            'task_category' => $taskCategory,
+            'task_name' => $taskName,
+            'duration_seconds' => $durationSeconds,
+            'duration_text' => $durationText,
+            'total_bytes' => 0,
+            'original_filename' => '',
+            'drive_filename' => '',
+            'drive_file_id' => '',
+            'drive_url' => $videoUrl,
+            'driver' => 'manual',
+        ];
+
+        ensureDir(DATA_DIR);
+        file_put_contents(
+            SUBMISSIONS_FILE,
+            json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
+            FILE_APPEND | LOCK_EX
+        );
+
+        $record['preview_url'] = $videoUrl;
+
+        jsonResponse([
+            'ok' => true,
+            'submission' => $record,
+        ]);
+    }
+
     if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
