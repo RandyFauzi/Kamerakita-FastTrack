@@ -11,134 +11,551 @@
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f0f9ff; color: #0f172a; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f0f9ff;
+      color: #0f172a;
+    }
+    .btn-primary-gradient {
+      background-image: linear-gradient(151.94deg, rgb(2, 132, 199) 59.79%, rgb(56, 189, 248) 180%);
+    }
+    .btn-primary-gradient:hover {
+      filter: brightness(0.96);
+    }
   </style>
 </head>
-<body class="min-h-screen p-4 sm:p-8">
-  <div class="max-w-5xl mx-auto">
-    <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
-      <div class="flex items-center gap-2">
-        <img src="assets/logo-mark.svg" alt="" class="w-7 h-7 -rotate-15" />
-        <h1 class="text-xl font-bold text-[#0284c7]" style="font-family: Fredoka, sans-serif;">
-          KameraKita FastTrack <span class="text-sm font-normal text-slate-500">— Admin Rekap</span>
-        </h1>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="bg-white/90 backdrop-blur border-b border-sky-100 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <img src="assets/logo-mark.svg" alt="KameraKita" class="w-7 h-7 -rotate-15" />
+        <div class="flex items-center gap-2">
+          <span class="text-lg font-medium text-[#0284c7]" style="font-family: Fredoka, sans-serif;">
+            KameraKita
+          </span>
+          <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-[#e0f2fe] text-[#0369a1] rounded-full">
+            FastTrack Admin
+          </span>
+        </div>
       </div>
-      <a href="index.html" class="text-xs font-medium text-[#0284c7] hover:underline">← Kembali ke Form Upload</a>
-    </header>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button
+          id="refreshBtn"
+          type="button"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+
+        <button
+          id="exportCsvBtn"
+          type="button"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-xs font-medium text-[#0369a1] hover:bg-sky-100"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Export CSV</span>
+        </button>
+
+        <a
+          href="index.html"
+          class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700"
+        >
+          ← Form Upload
+        </a>
+
+        <button
+          id="logoutBtn"
+          type="button"
+          class="hidden px-3 py-1.5 rounded-xl text-xs font-medium text-red-600 hover:bg-red-50"
+        >
+          Keluar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
 
     <!-- PIN Gate -->
-    <div id="pinCard" class="max-w-sm mx-auto bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mt-12">
-      <h2 class="text-base font-semibold mb-1">Masukkan PIN Admin</h2>
-      <p class="text-xs text-slate-500 mb-4">Default PIN ada di file <code>.env</code> (<code>ADMIN_PIN</code>).</p>
+    <div id="pinCard" class="max-w-sm mx-auto bg-white border border-slate-200 rounded-3xl p-6 shadow-sm mt-10">
+      <div class="flex flex-col items-center text-center mb-5">
+        <div class="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center mb-3">
+          <svg class="w-6 h-6 text-[#0284c7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <h1 class="text-base font-semibold text-slate-800">Masuk Admin Rekap</h1>
+        <p class="text-xs text-slate-500 mt-1">Masukkan PIN admin untuk melihat data rekaman &amp; link Google Drive.</p>
+      </div>
+
       <form id="pinForm" class="flex flex-col gap-3">
-        <input id="pinInput" type="password" required placeholder="PIN Admin..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]" />
-        <p id="pinError" class="hidden text-xs text-red-600"></p>
-        <button type="submit" class="bg-[#0284c7] text-white text-sm font-medium rounded-xl py-2.5 hover:bg-[#0369a1]">
-          Buka Rekap
+        <input
+          id="pinInput"
+          type="password"
+          required
+          placeholder="Masukkan PIN Admin..."
+          class="border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+        />
+        <p id="pinError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+        <button type="submit" class="btn-primary-gradient text-white text-sm font-medium rounded-2xl py-2.5 shadow-sm">
+          Buka Dashboard
         </button>
       </form>
     </div>
 
-    <!-- Submissions Table -->
-    <div id="tableCard" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <input id="searchFilter" type="text" placeholder="Filter nama, task, atau kategori..." class="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-full sm:w-72 focus:outline-none focus:border-[#0284c7]" />
-        <span id="countBadge" class="text-xs text-slate-500">0 rekaman</span>
+    <!-- Dashboard Content -->
+    <div id="dashboardView" class="hidden space-y-5">
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Total Rekaman</p>
+          <p id="kpiCount" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Sesuai filter aktif</p>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Total Durasi</p>
+          <p id="kpiDuration" class="text-2xl font-bold text-[#0284c7] mt-1">00:00</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Akumulasi video</p>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Total Ukuran</p>
+          <p id="kpiSize" class="text-2xl font-bold text-slate-900 mt-1">0 MB</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Kapasitas Drive terpakai</p>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Kontributor</p>
+          <p id="kpiContributors" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Pengirim unik</p>
+        </div>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-600 border-b border-slate-100">
-            <tr>
-              <th class="px-4 py-3 font-semibold">Waktu</th>
-              <th class="px-4 py-3 font-semibold">Nama</th>
-              <th class="px-4 py-3 font-semibold">Aktivitas / Task</th>
-              <th class="px-4 py-3 font-semibold">Lokasi Rekaman</th>
-              <th class="px-4 py-3 font-semibold">Durasi</th>
-              <th class="px-4 py-3 font-semibold">Ukuran</th>
-              <th class="px-4 py-3 font-semibold">Video</th>
-            </tr>
-          </thead>
-          <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
-        </table>
+
+      <!-- Filter Panel -->
+      <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-700">Filter &amp; Pencarian</span>
+          <button
+            id="resetFiltersBtn"
+            type="button"
+            class="hidden text-xs font-medium text-[#0284c7] hover:underline"
+          >
+            Reset semua filter
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <!-- Search -->
+          <div class="lg:col-span-2 relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+            </svg>
+            <input
+              id="searchFilter"
+              type="text"
+              placeholder="Cari nama, task, lokasi, nama file..."
+              class="w-full border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]"
+            />
+          </div>
+
+          <!-- Category Filter -->
+          <select id="categoryFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
+            <option value="">Semua Kategori</option>
+          </select>
+
+          <!-- Task Filter -->
+          <select id="taskFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
+            <option value="">Semua Task</option>
+          </select>
+
+          <!-- Contributor Filter -->
+          <select id="nameFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
+            <option value="">Semua Kontributor</option>
+          </select>
+
+          <!-- Sort -->
+          <select id="sortFilter" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]">
+            <option value="newest">Urut: Terbaru</option>
+            <option value="oldest">Urut: Terlama</option>
+            <option value="duration_desc">Urut: Durasi Terpanjang</option>
+            <option value="size_desc">Urut: Ukuran Terbesar</option>
+          </select>
+        </div>
+
+        <!-- Date Range Row -->
+        <div class="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
+          <span>Tanggal:</span>
+          <input id="dateFromFilter" type="date" class="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]" />
+          <span>s/d</span>
+          <input id="dateToFilter" type="date" class="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#0284c7]" />
+          <span id="countBadge" class="ml-auto text-xs font-medium text-slate-600">0 rekaman</span>
+        </div>
+      </div>
+
+      <!-- Table Card -->
+      <div class="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50/80 text-slate-600 border-b border-slate-200/80">
+              <tr>
+                <th class="px-4 py-3.5 font-semibold">Waktu</th>
+                <th class="px-4 py-3.5 font-semibold">Kontributor</th>
+                <th class="px-4 py-3.5 font-semibold">Aktivitas / Task</th>
+                <th class="px-4 py-3.5 font-semibold">Lokasi Rekaman</th>
+                <th class="px-4 py-3.5 font-semibold">Durasi</th>
+                <th class="px-4 py-3.5 font-semibold">Ukuran</th>
+                <th class="px-4 py-3.5 font-semibold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <script>
-    let allRows = [];
-    const pinCard = document.getElementById('pinCard');
-    const tableCard = document.getElementById('tableCard');
-    const pinForm = document.getElementById('pinForm');
-    const pinInput = document.getElementById('pinInput');
-    const pinError = document.getElementById('pinError');
-    const searchFilter = document.getElementById('searchFilter');
-    const tableBody = document.getElementById('tableBody');
-    const countBadge = document.getElementById('countBadge');
+    (() => {
+      const SESSION_PIN_KEY = 'fasttrack_admin_pin_v1';
+      let allRows = [];
+      let currentFiltered = [];
 
-    function formatBytes(b) {
-      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
-      if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
-      return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
-    }
+      const pinCard = document.getElementById('pinCard');
+      const dashboardView = document.getElementById('dashboardView');
+      const pinForm = document.getElementById('pinForm');
+      const pinInput = document.getElementById('pinInput');
+      const pinError = document.getElementById('pinError');
 
-    function esc(s) {
-      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
+      const refreshBtn = document.getElementById('refreshBtn');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const logoutBtn = document.getElementById('logoutBtn');
 
-    function renderRows(q) {
-      const term = q.trim().toLowerCase();
-      const filtered = allRows.filter((r) =>
-        !term ||
-        (r.full_name || '').toLowerCase().includes(term) ||
-        (r.record_location || '').toLowerCase().includes(term) ||
-        (r.task_name || '').toLowerCase().includes(term) ||
-        (r.task_category || '').toLowerCase().includes(term)
-      );
-      countBadge.textContent = `${filtered.length} rekaman`;
-      tableBody.innerHTML = filtered.map((r) => `
-        <tr class="hover:bg-slate-50">
-          <td class="px-4 py-3 whitespace-nowrap text-slate-500">${esc(new Date(r.created_at).toLocaleString('id-ID'))}</td>
-          <td class="px-4 py-3 font-medium text-slate-800">${esc(r.full_name)}</td>
-          <td class="px-4 py-3">
-            <div class="font-medium text-slate-800">${esc(r.task_name)}</div>
-            <div class="text-[10px] text-slate-400">${esc(r.task_category)}</div>
-          </td>
-          <td class="px-4 py-3 whitespace-nowrap text-slate-700">${esc(r.record_location || '-')}</td>
-          <td class="px-4 py-3 whitespace-nowrap">${esc(r.duration_text || '-')}</td>
-          <td class="px-4 py-3 whitespace-nowrap">${formatBytes(r.total_bytes || 0)}</td>
-          <td class="px-4 py-3 whitespace-nowrap">
-            <a href="${esc(r.preview_url)}" target="_blank" rel="noopener" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#e0f2fe] text-[#0369a1] font-medium hover:bg-[#bae6fd]">
-              Lihat / Unduh
-            </a>
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada data upload.</td></tr>';
-    }
+      const kpiCount = document.getElementById('kpiCount');
+      const kpiDuration = document.getElementById('kpiDuration');
+      const kpiSize = document.getElementById('kpiSize');
+      const kpiContributors = document.getElementById('kpiContributors');
 
-    pinForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      pinError.classList.add('hidden');
-      try {
+      const searchFilter = document.getElementById('searchFilter');
+      const categoryFilter = document.getElementById('categoryFilter');
+      const taskFilter = document.getElementById('taskFilter');
+      const nameFilter = document.getElementById('nameFilter');
+      const sortFilter = document.getElementById('sortFilter');
+      const dateFromFilter = document.getElementById('dateFromFilter');
+      const dateToFilter = document.getElementById('dateToFilter');
+      const resetFiltersBtn = document.getElementById('resetFiltersBtn');
+      const countBadge = document.getElementById('countBadge');
+      const tableBody = document.getElementById('tableBody');
+
+      function formatBytes(b) {
+        if (!b || b <= 0) return '0 B';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+        if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+        return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+      }
+
+      function parseDurationSeconds(row) {
+        if (Number(row.duration_seconds) > 0) return Number(row.duration_seconds);
+        const parts = String(row.duration_text || '').split(':').map(Number);
+        if (parts.some(isNaN)) return 0;
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        return 0;
+      }
+
+      function formatTotalDuration(totalSec) {
+        const s = Math.max(0, Math.round(totalSec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        if (h > 0) return `${h}j ${String(m).padStart(2, '0')}m ${String(rem).padStart(2, '0')}d`;
+        return `${String(m).padStart(2, '0')}m ${String(rem).padStart(2, '0')}d`;
+      }
+
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function populateFilterOptions() {
+        const categories = [...new Set(allRows.map((r) => r.task_category).filter(Boolean))].sort();
+        const names = [...new Set(allRows.map((r) => r.full_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+        const prevCat = categoryFilter.value;
+        categoryFilter.innerHTML = '<option value="">Semua Kategori</option>' +
+          categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        categoryFilter.value = categories.includes(prevCat) ? prevCat : '';
+
+        const prevName = nameFilter.value;
+        nameFilter.innerHTML = '<option value="">Semua Kontributor</option>' +
+          names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        nameFilter.value = names.includes(prevName) ? prevName : '';
+
+        populateTaskOptions();
+      }
+
+      function populateTaskOptions() {
+        const selectedCat = categoryFilter.value;
+        const tasks = [...new Set(
+          allRows
+            .filter((r) => !selectedCat || r.task_category === selectedCat)
+            .map((r) => r.task_name)
+            .filter(Boolean)
+        )].sort();
+
+        const prevTask = taskFilter.value;
+        taskFilter.innerHTML = '<option value="">Semua Task</option>' +
+          tasks.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+        taskFilter.value = tasks.includes(prevTask) ? prevTask : '';
+      }
+
+      function applyFilters() {
+        const term = searchFilter.value.trim().toLowerCase();
+        const cat = categoryFilter.value;
+        const task = taskFilter.value;
+        const name = nameFilter.value;
+        const dateFrom = dateFromFilter.value;
+        const dateTo = dateToFilter.value;
+        const sortBy = sortFilter.value;
+
+        const hasActiveFilter = Boolean(term || cat || task || name || dateFrom || dateTo || sortBy !== 'newest');
+        resetFiltersBtn.classList.toggle('hidden', !hasActiveFilter);
+
+        let filtered = allRows.filter((r) => {
+          if (cat && r.task_category !== cat) return false;
+          if (task && r.task_name !== task) return false;
+          if (name && r.full_name !== name) return false;
+
+          if (dateFrom || dateTo) {
+            const d = new Date(r.created_at);
+            const localYmd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (dateFrom && localYmd < dateFrom) return false;
+            if (dateTo && localYmd > dateTo) return false;
+          }
+
+          if (term) {
+            const hay = [
+              r.full_name,
+              r.record_location,
+              r.task_name,
+              r.task_category,
+              r.original_filename,
+              r.drive_filename,
+            ].join(' ').toLowerCase();
+            if (!hay.includes(term)) return false;
+          }
+          return true;
+        });
+
+        filtered.sort((a, b) => {
+          if (sortBy === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
+          if (sortBy === 'duration_desc') return parseDurationSeconds(b) - parseDurationSeconds(a);
+          if (sortBy === 'size_desc') return (b.total_bytes || 0) - (a.total_bytes || 0);
+          return new Date(b.created_at) - new Date(a.created_at);
+        });
+
+        currentFiltered = filtered;
+        renderDashboard(filtered);
+      }
+
+      function renderDashboard(rows) {
+        const totalSec = rows.reduce((sum, r) => sum + parseDurationSeconds(r), 0);
+        const totalBytes = rows.reduce((sum, r) => sum + (Number(r.total_bytes) || 0), 0);
+        const uniqueNames = new Set(rows.map((r) => String(r.full_name || '').trim().toLowerCase()).filter(Boolean));
+
+        kpiCount.textContent = `${rows.length} video`;
+        kpiDuration.textContent = formatTotalDuration(totalSec);
+        kpiSize.textContent = formatBytes(totalBytes);
+        kpiContributors.textContent = `${uniqueNames.size} orang`;
+        countBadge.textContent = `Menampilkan ${rows.length} dari ${allRows.length} rekaman`;
+
+        tableBody.innerHTML = rows.map((r) => {
+          const dt = new Date(r.created_at);
+          const dateLabel = dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+          const timeLabel = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+          const origName = r.original_filename || r.drive_filename || '';
+
+          return `
+            <tr class="hover:bg-sky-50/40 transition-colors">
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <div class="font-medium text-slate-700">${esc(dateLabel)}</div>
+                <div class="text-[11px] text-slate-400">${esc(timeLabel)}</div>
+              </td>
+              <td class="px-4 py-3.5">
+                <div class="font-semibold text-slate-900">${esc(r.full_name)}</div>
+                ${origName ? `<div class="text-[11px] text-slate-400 truncate max-w-[180px]" title="${esc(origName)}">${esc(origName)}</div>` : ''}
+              </td>
+              <td class="px-4 py-3.5">
+                <div class="font-medium text-slate-800">${esc(r.task_name)}</div>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
+                  ${esc(r.task_category)}
+                </span>
+              </td>
+              <td class="px-4 py-3.5">
+                ${r.record_location
+                  ? `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-medium">${esc(r.record_location)}</span>`
+                  : '<span class="text-slate-300">—</span>'}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap font-medium text-slate-700">
+                ${esc(r.duration_text || '-')}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-slate-600">
+                ${formatBytes(r.total_bytes || 0)}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap text-right">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-copy-url="${esc(r.preview_url)}"
+                    title="Salin link Google Drive"
+                    class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-[11px] font-medium"
+                  >
+                    Salin Link
+                  </button>
+                  <a
+                    href="${esc(r.preview_url)}"
+                    target="_blank"
+                    rel="noopener"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#e0f2fe] text-[#0369a1] font-semibold hover:bg-[#bae6fd] text-[11px]"
+                  >
+                    Buka Drive ↗
+                  </a>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('') || `
+          <tr>
+            <td colspan="7" class="px-4 py-12 text-center text-slate-400">
+              Tidak ada rekaman yang cocok dengan filter saat ini.
+            </td>
+          </tr>
+        `;
+      }
+
+      tableBody.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-copy-url]');
+        if (!btn) return;
+        const url = btn.getAttribute('data-copy-url');
+        try {
+          await navigator.clipboard.writeText(url);
+          const old = btn.textContent;
+          btn.textContent = 'Tersalin ✓';
+          btn.classList.add('text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+          setTimeout(() => {
+            btn.textContent = old;
+            btn.classList.remove('text-emerald-700', 'border-emerald-200', 'bg-emerald-50');
+          }, 1500);
+        } catch (_) {}
+      });
+
+      async function fetchSubmissions(pin) {
         const res = await fetch('api.php?action=submissions', {
-          headers: { 'X-Admin-Pin': pinInput.value },
+          headers: { 'X-Admin-Pin': pin },
         });
         const data = await res.json();
         if (!res.ok) {
-          pinError.textContent = data.error || 'PIN salah';
-          pinError.classList.remove('hidden');
-          return;
+          throw new Error(data.error || 'PIN salah.');
         }
         allRows = data.submissions || [];
+        sessionStorage.setItem(SESSION_PIN_KEY, pin);
         pinCard.classList.add('hidden');
-        tableCard.classList.remove('hidden');
-        renderRows('');
-      } catch (err) {
-        pinError.textContent = 'Gagal terhubung ke server.';
-        pinError.classList.remove('hidden');
-      }
-    });
+        dashboardView.classList.remove('hidden');
+        refreshBtn.classList.replace('hidden', 'inline-flex');
+        exportCsvBtn.classList.replace('hidden', 'inline-flex');
+        logoutBtn.classList.remove('hidden');
 
-    searchFilter.addEventListener('input', (e) => renderRows(e.target.value));
+        populateFilterOptions();
+        applyFilters();
+      }
+
+      pinForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        pinError.classList.add('hidden');
+        try {
+          await fetchSubmissions(pinInput.value);
+        } catch (err) {
+          pinError.textContent = err.message || 'Gagal terhubung ke server.';
+          pinError.classList.remove('hidden');
+        }
+      });
+
+      refreshBtn.addEventListener('click', async () => {
+        const savedPin = sessionStorage.getItem(SESSION_PIN_KEY);
+        if (!savedPin) return;
+        refreshBtn.disabled = true;
+        try {
+          await fetchSubmissions(savedPin);
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      });
+
+      logoutBtn.addEventListener('click', () => {
+        sessionStorage.removeItem(SESSION_PIN_KEY);
+        location.reload();
+      });
+
+      exportCsvBtn.addEventListener('click', () => {
+        const headers = ['Waktu', 'Nama', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
+        const csvLines = [headers.join(',')];
+        currentFiltered.forEach((r) => {
+          const vals = [
+            r.created_at,
+            r.full_name,
+            r.task_category,
+            r.task_name,
+            r.record_location || '',
+            r.duration_text || '',
+            r.total_bytes || 0,
+            r.original_filename || '',
+            r.preview_url || '',
+          ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+          csvLines.push(vals.join(','));
+        });
+        const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fasttrack-rekap-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      categoryFilter.addEventListener('change', () => {
+        populateTaskOptions();
+        applyFilters();
+      });
+      [searchFilter, taskFilter, nameFilter, sortFilter, dateFromFilter, dateToFilter].forEach((el) => {
+        el.addEventListener('input', applyFilters);
+        el.addEventListener('change', applyFilters);
+      });
+
+      resetFiltersBtn.addEventListener('click', () => {
+        searchFilter.value = '';
+        categoryFilter.value = '';
+        populateTaskOptions();
+        taskFilter.value = '';
+        nameFilter.value = '';
+        dateFromFilter.value = '';
+        dateToFilter.value = '';
+        sortFilter.value = 'newest';
+        applyFilters();
+      });
+
+      // Auto-login if PIN is already in sessionStorage
+      const existingPin = sessionStorage.getItem(SESSION_PIN_KEY);
+      if (existingPin) {
+        fetchSubmissions(existingPin).catch(() => {
+          sessionStorage.removeItem(SESSION_PIN_KEY);
+        });
+      }
+    })();
   </script>
 </body>
 </html>
