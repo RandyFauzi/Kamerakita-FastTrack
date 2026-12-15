@@ -211,6 +211,12 @@
               </svg>
               <span>Ukuran</span>
             </button>
+            <button type="button" data-sort="id_asc" class="sort-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />
+              </svg>
+              <span>ID</span>
+            </button>
           </div>
 
           <!-- Date Range Popover Button -->
@@ -635,6 +641,17 @@
           if (sortBy === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
           if (sortBy === 'duration_desc') return parseDurationSeconds(b) - parseDurationSeconds(a);
           if (sortBy === 'size_desc') return (b.total_bytes || 0) - (a.total_bytes || 0);
+          if (sortBy === 'id_asc') {
+            const idA = String(a.custom_id || '').trim();
+            const idB = String(b.custom_id || '').trim();
+            if (idA && !idB) return -1;
+            if (!idA && idB) return 1;
+            if (idA && idB) {
+              const cmp = idA.localeCompare(idB, undefined, { numeric: true, sensitivity: 'base' });
+              if (cmp !== 0) return cmp;
+            }
+            return new Date(b.created_at) - new Date(a.created_at);
+          }
           return new Date(b.created_at) - new Date(a.created_at);
         });
 
