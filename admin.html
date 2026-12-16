@@ -326,11 +326,11 @@
             </div>
           </div>
 
-          <!-- Status Done Pill Group -->
-          <div class="inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/70" role="group" aria-label="Status Upload 1618">
+          <!-- Status Checklist Pill Group -->
+          <div class="inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/70" role="group" aria-label="Status Checklist">
             <button type="button" data-status-filter="all" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all bg-white text-[#0369a1] shadow-2xs">Semua</button>
-            <button type="button" data-status-filter="todo" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Belum Done</button>
-            <button type="button" data-status-filter="done" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Sudah Done</button>
+            <button type="button" data-status-filter="todo" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Belum Dicentang <span id="todoCountBadge" class="text-[10px] opacity-75"></span></button>
+            <button type="button" data-status-filter="done" class="status-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all text-slate-600 hover:text-slate-900">Sudah Dicentang <span id="doneCountBadge" class="text-[10px] opacity-75"></span></button>
           </div>
 
           <button
@@ -733,6 +733,13 @@
       }
 
       function renderDashboard(rows) {
+        const doneTotal = allRows.filter((r) => Boolean(r.is_done)).length;
+        const todoTotal = allRows.length - doneTotal;
+        const todoBadge = document.getElementById('todoCountBadge');
+        const doneBadge = document.getElementById('doneCountBadge');
+        if (todoBadge) todoBadge.textContent = `(${todoTotal})`;
+        if (doneBadge) doneBadge.textContent = `(${doneTotal})`;
+
         const totalSec = rows.reduce((sum, r) => sum + parseDurationSeconds(r), 0);
         const totalBytes = rows.reduce((sum, r) => sum + (Number(r.total_bytes) || 0), 0);
         const uniqueNames = new Set(rows.map((r) => String(r.full_name || '').trim().toLowerCase()).filter(Boolean));
