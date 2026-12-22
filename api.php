@@ -28,7 +28,7 @@ function jsonResponse(array $data, int $status = 200): never
 
 function requireAdminPin(bool $allowQueryPin = false): void
 {
-    $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+    $adminPin = Env::get('ADMIN_PIN', '123123');
     $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? ($allowQueryPin ? ($_GET['pin'] ?? '') : ''));
     if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
         jsonResponse(['error' => 'PIN admin salah.'], 401);
@@ -579,7 +579,7 @@ try {
     }
 
     if ($action === 'submissions' && $_SERVER['REQUEST_METHOD'] === 'GET') {
-        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $adminPin = Env::get('ADMIN_PIN', '123123');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? $_GET['pin'] ?? '');
         if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
             jsonResponse(['error' => 'PIN admin salah.'], 401);
@@ -601,7 +601,7 @@ try {
     }
 
     if ($action === 'update_admin_meta' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $adminPin = Env::get('ADMIN_PIN', '123123');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
         if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
             jsonResponse(['error' => 'PIN admin salah.'], 401);
@@ -653,7 +653,7 @@ try {
     }
 
     if ($action === 'create_manual' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $adminPin = Env::get('ADMIN_PIN', '123123');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
         if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
             jsonResponse(['error' => 'PIN admin salah.'], 401);
@@ -720,7 +720,7 @@ try {
     }
 
     if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+        $adminPin = Env::get('ADMIN_PIN', '123123');
         $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? '');
         if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
             jsonResponse(['error' => 'PIN admin salah.'], 401);
