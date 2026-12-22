@@ -456,6 +456,14 @@
           </div>
 
           <button
+            id="openBulkImportBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700"
+          >
+            Bulk Import Link
+          </button>
+
+          <button
             id="copyPortalUrlBtn"
             type="button"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-[#0369a1]"
@@ -523,6 +531,39 @@
         <div class="flex items-center justify-end gap-2 pt-2">
           <button id="cancelAddWorkerBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 font-medium text-slate-700 hover:bg-slate-50">Batal</button>
           <button id="saveWorkerModalBtn" type="submit" class="px-4 py-2 rounded-xl btn-primary-gradient font-semibold text-white">Simpan Worker</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bulk Import Signing Links Modal -->
+  <div id="bulkImportModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-900">Bulk Import Signing Link</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Tempel daftar ID &amp; link (misal: <code>kk2: https://...</code>) lalu klik Import.</p>
+        </div>
+        <button id="closeBulkImportBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center text-xs">✕</button>
+      </div>
+
+      <form id="bulkImportForm" class="space-y-3 text-xs">
+        <div>
+          <textarea
+            id="bulkImportTextarea"
+            rows="9"
+            required
+            placeholder="kk2: https://partners.1618robotics.com/sign/...&#10;kk3: https://partners.1618robotics.com/sign/..."
+            class="w-full border border-slate-200 rounded-2xl p-3 text-[11px] font-mono focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          ></textarea>
+          <p class="text-[11px] text-slate-400 mt-1">Format <code>kk2</code> / <code>KK-002</code> otomatis dinormalisasi menjadi <code>KK-002</code>.</p>
+        </div>
+
+        <p id="bulkImportError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="cancelBulkImportBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 font-medium text-slate-700 hover:bg-slate-50">Batal</button>
+          <button id="submitBulkImportBtn" type="submit" class="px-4 py-2 rounded-xl btn-primary-gradient font-semibold text-white">Import Semua Link</button>
         </div>
       </form>
     </div>
@@ -1669,6 +1710,64 @@
         } finally {
           saveWorkerModalBtn.disabled = false;
           saveWorkerModalBtn.textContent = 'Simpan Worker';
+        }
+      });
+
+      const bulkImportModal = document.getElementById('bulkImportModal');
+      const openBulkImportBtn = document.getElementById('openBulkImportBtn');
+      const closeBulkImportBtn = document.getElementById('closeBulkImportBtn');
+      const cancelBulkImportBtn = document.getElementById('cancelBulkImportBtn');
+      const bulkImportForm = document.getElementById('bulkImportForm');
+      const bulkImportTextarea = document.getElementById('bulkImportTextarea');
+      const bulkImportError = document.getElementById('bulkImportError');
+      const submitBulkImportBtn = document.getElementById('submitBulkImportBtn');
+
+      function openBulkImportModal() {
+        bulkImportError.classList.add('hidden');
+        bulkImportModal.classList.remove('hidden');
+        setTimeout(() => bulkImportTextarea.focus(), 40);
+      }
+
+      function closeBulkImportModal() {
+        bulkImportModal.classList.add('hidden');
+      }
+
+      openBulkImportBtn.addEventListener('click', openBulkImportModal);
+      closeBulkImportBtn.addEventListener('click', closeBulkImportModal);
+      cancelBulkImportBtn.addEventListener('click', closeBulkImportModal);
+      bulkImportModal.addEventListener('click', (e) => {
+        if (e.target === bulkImportModal) closeBulkImportModal();
+      });
+
+      bulkImportForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        bulkImportError.classList.add('hidden');
+        const savedPin = sessionStorage.getItem(SESSION_PIN_KEY) || '';
+        submitBulkImportBtn.disabled = true;
+        submitBulkImportBtn.textContent = 'Mengimport...';
+        try {
+          const res = await fetch('api.php?action=bulk_import_workers', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Admin-Pin': savedPin,
+            },
+            body: JSON.stringify({ raw_text: bulkImportTextarea.value }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Gagal mengimport link.');
+          if (Array.isArray(data.workers)) {
+            allWorkers = data.workers;
+            renderWorkers();
+          }
+          bulkImportForm.reset();
+          closeBulkImportModal();
+        } catch (err) {
+          bulkImportError.textContent = err.message || 'Gagal mengimport link.';
+          bulkImportError.classList.remove('hidden');
+        } finally {
+          submitBulkImportBtn.disabled = false;
+          submitBulkImportBtn.textContent = 'Import Semua Link';
         }
       });
 

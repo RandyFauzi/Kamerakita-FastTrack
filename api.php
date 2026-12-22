@@ -854,6 +854,91 @@ try {
         ]);
     }
 
+    if ($action === 'bulk_import_workers' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireAdminPin();
+        $body = readJsonBody();
+        $items = is_array($body['items'] ?? null) ? $body['items'] : [];
+        $rawText = (string) ($body['raw_text'] ?? '');
+
+        if (count($items) === 0 && trim($rawText) !== '') {
+            // Parse flexible format: "kk2: https://..." or "kk3:\nhttps://..."
+            if (preg_match_all('/([A-Za-z]{1,10}[\s\-_]*\d{1,5})\s*[:=]\s*(https?:\/\/\S+)/i', $rawText, $matches, PREG_SET_ORDER)) {
+                foreach ($matches as $m) {
+                    $items[] = [
+                        'worker_id' => $m[1],
+                        'signing_link' => $m[2],
+                    ];
+                }
+            }
+        }
+
+        if (count($items) === 0) {
+            jsonResponse(['error' => 'Tidak ada pasangan Worker ID & URL yang valid ditemukan.'], 422);
+        }
+
+        loadWorkersSynced();
+        $workers = loadRawWorkers();
+        $imported = 0;
+
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $rawId = trim((string) ($item['worker_id'] ?? ''));
+            if ($rawId === '') {
+                continue;
+            }
+            if (preg_match('/^([A-Za-z]+)[\s\-_]*(\d+)$/', $rawId, $idParts)) {
+                $prefix = strtoupper($idParts[1]);
+                $num = (int) $idParts[2];
+                $workerId = $prefix . '-' . str_pad((string) $num, 3, '0', STR_PAD_LEFT);
+            } else {
+                $workerId = normalizeWorkerId($rawId);
+            }
+
+            $link = trim((string) ($item['signing_link'] ?? ''));
+            if ($link !== '' && !preg_match('#^https?://#i', $link)) {
+                continue;
+            }
+
+            $existing = $workers[$workerId] ?? [
+                'worker_id' => $workerId,
+                'full_name' => '',
+                'signing_link' => '',
+                'is_signed' => false,
+                'signed_at' => null,
+                'signed_pdf_filename' => '',
+                'signed_pdf_file' => '',
+                'notes' => '',
+                'updated_at' => gmdate('c'),
+            ];
+
+            if ($link !== '') {
+                $existing['signing_link'] = mb_substr($link, 0, 2000);
+            }
+            if (array_key_exists('is_signed', $item)) {
+                $isSigned = (bool) $item['is_signed'];
+                $existing['is_signed'] = $isSigned;
+                if ($isSigned && empty($existing['signed_at'])) {
+                    $existing['signed_at'] = gmdate('c');
+                }
+            }
+            $existing['worker_id'] = $workerId;
+            $existing['updated_at'] = gmdate('c');
+            $workers[$workerId] = $existing;
+            $imported++;
+        }
+
+        saveRawWorkers($workers);
+        $synced = loadWorkersSynced();
+
+        jsonResponse([
+            'ok' => true,
+            'imported_count' => $imported,
+            'workers' => $synced,
+        ]);
+    }
+
     if ($action === 'delete_worker' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         requireAdminPin();
         $body = readJsonBody();
