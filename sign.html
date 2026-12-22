@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tanda Tangan Dokumen — KameraKita FastTrack</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon" />
+  <link rel="shortcut icon" href="favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            fredoka: ['Fredoka', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f0f9ff;
+      color: #404040;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-primary-gradient {
+      background-image: linear-gradient(151.94deg, rgb(2, 132, 199) 59.79%, rgb(255, 255, 255) 205.43%);
+    }
+    .btn-primary-gradient:hover:not(:disabled) {
+      filter: brightness(0.96);
+    }
+    .btn-primary-gradient:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden flex flex-col items-center justify-start sm:justify-center pt-6 sm:py-8">
+
+  <!-- Decorative Aura Background -->
+  <div class="pointer-events-none fixed inset-x-0 top-[-60px] flex justify-center z-0">
+    <img src="assets/bg-aura.png" alt="" class="w-[376px] h-[376px] sm:w-[460px] sm:h-[460px] object-cover opacity-90" />
+  </div>
+
+  <!-- Main Container -->
+  <main class="relative z-10 w-full max-w-[480px] flex flex-col items-center mt-2 sm:mt-0">
+
+    <!-- Mascot Overlapping Card -->
+    <div class="w-[152px] h-[110px] mb-[-9px] z-20 pointer-events-none select-none">
+      <img src="assets/mascot.png" alt="Maskot KameraKita" class="w-full h-full object-cover" />
+    </div>
+
+    <!-- Card -->
+    <div class="w-full bg-white border border-[#e7e7e7] rounded-t-[24px] sm:rounded-[24px] shadow-[2px_2px_7.55px_rgba(0,0,0,0.08)] px-4 sm:px-6 pt-6 pb-8 z-10">
+
+      <!-- Brand & Title Header -->
+      <div class="flex flex-col items-center gap-2.5 mb-5">
+        <div class="flex items-center gap-1.5">
+          <div class="w-[32px] h-[30px] flex items-center justify-center">
+            <img src="assets/logo-mark.svg" alt="KameraKita" class="w-[27px] h-[25px] -rotate-15" />
+          </div>
+          <span class="font-fredoka font-medium text-[19px] leading-[26px] text-[#0284c7]">
+            KameraKita
+          </span>
+          <span class="ml-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-[#e0f2fe] text-[#0369a1] rounded-full">
+            Worker Sign
+          </span>
+        </div>
+
+        <div class="text-center space-y-1 max-w-[340px]">
+          <h1 class="text-[16px] font-semibold text-[#404040] leading-[1.25]">
+            Tanda Tangan &amp; Upload PDF
+          </h1>
+          <p class="text-[12px] text-[#64748b] leading-[1.4]">
+            Pilih ID Anda, tanda tangani dokumen melalui link yang tersedia, download PDF-nya, lalu upload kembali di sini.
+          </p>
+        </div>
+      </div>
+
+      <!-- Alert Banner -->
+      <div id="alertBox" class="hidden mb-4 rounded-[10px] border px-3 py-2.5 text-[12px] leading-snug"></div>
+
+      <!-- VIEW 1: Worker List Mode -->
+      <div id="listView" class="space-y-3">
+        <div class="relative">
+          <svg class="w-4 h-4 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Cari Worker ID (misal KK-001) atau nama..."
+            class="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-[10px] pl-9 pr-3 py-2.5 text-[12px] text-[#0f172a] placeholder-[#94a3b8] focus:bg-white focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/70">
+            <button type="button" data-filter="all" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white text-[#0369a1] shadow-2xs">Semua</button>
+            <button type="button" data-filter="unsigned" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-600">Belum Sign</button>
+            <button type="button" data-filter="signed" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-600">Sudah Sign</button>
+          </div>
+          <span id="listCount" class="text-[11px] text-[#64748b]">Memuat...</span>
+        </div>
+
+        <div id="workerListContainer" class="space-y-2 max-h-[380px] overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- VIEW 2: Focused Worker Detail & Upload -->
+      <div id="detailView" class="hidden space-y-4">
+        <button
+          id="backToListBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0284c7] hover:text-[#075985]"
+        >
+          ← Lihat Semua Worker
+        </button>
+
+        <!-- Worker Identity Card -->
+        <div class="rounded-2xl border border-[#e2e8f0] bg-[#f8fcff] p-4 flex items-center justify-between gap-3">
+          <div>
+            <span id="dWorkerId" class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#e0f2fe] text-[#0369a1] font-bold text-[12px]">KK-001</span>
+            <h2 id="dWorkerName" class="text-[15px] font-semibold text-[#0f172a] mt-1.5">Nama Worker</h2>
+          </div>
+          <div id="dStatusBadge"></div>
+        </div>
+
+        <!-- Step 1: Signing Link -->
+        <div class="rounded-2xl border border-[#e7e7e7] p-4 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-[#e0f2fe] text-[#0369a1] text-[11px] font-bold flex items-center justify-center shrink-0">1</span>
+            <div>
+              <h3 class="text-[13px] font-semibold text-[#0f172a]">Tanda Tangan Dokumen</h3>
+              <p class="text-[11px] text-[#64748b] mt-0.5 leading-relaxed">
+                Klik tombol di bawah untuk membuka halaman tanda tangan, lalu <strong>download file PDF</strong> setelah selesai menandatangani.
+              </p>
+            </div>
+          </div>
+
+          <button
+            id="openSigningGuideBtn"
+            type="button"
+            class="w-full btn-primary-gradient text-white text-[13px] font-semibold rounded-[12px] py-2.5 px-4 shadow-xs flex items-center justify-center gap-2"
+          >
+            <span>Buka Link Tanda Tangan</span>
+            <span>↗</span>
+          </button>
+          <p id="noLinkNotice" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-center">
+            Link tanda tangan untuk ID ini belum diisi oleh admin. Silakan hubungi admin.
+          </p>
+        </div>
+
+        <!-- Step 2: Upload Signed PDF -->
+        <form id="pdfUploadForm" class="rounded-2xl border border-[#e7e7e7] p-4 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-[#e0f2fe] text-[#0369a1] text-[11px] font-bold flex items-center justify-center shrink-0">2</span>
+            <div>
+              <h3 class="text-[13px] font-semibold text-[#0f172a]">Upload PDF yang Sudah Ditandatangani</h3>
+              <p class="text-[11px] text-[#64748b] mt-0.5 leading-relaxed">
+                Kirim kembali file PDF hasil download Anda di sini agar status otomatis tercatat <strong>Sudah Sign</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div id="signedSuccessBox" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-800 space-y-1">
+            <div class="font-semibold flex items-center gap-1.5">
+              <span>✓ Dokumen Sudah Diterima</span>
+            </div>
+            <div id="signedFileMeta" class="text-emerald-700"></div>
+          </div>
+
+          <label class="block border border-dashed border-[#bae6fd] bg-[#f8fcff] hover:bg-[#f0f9ff] rounded-xl p-4 text-center cursor-pointer transition-colors">
+            <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+            <div class="text-[12px] font-semibold text-[#0284c7]" id="pdfFileLabel">Pilih File PDF (.pdf)</div>
+            <div class="text-[11px] text-[#64748b] mt-0.5">Maksimal 20 MB</div>
+          </label>
+
+          <button
+            id="uploadPdfBtn"
+            type="submit"
+            disabled
+            class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13px] font-semibold rounded-[12px] py-2.5 px-4 transition-colors"
+          >
+            Kirim PDF Bertanda Tangan
+          </button>
+        </form>
+      </div>
+
+      <!-- Footer Navigation -->
+      <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-[#64748b]">
+        <a href="index.html" class="hover:text-[#0284c7] font-medium">← Form Upload Video</a>
+        <span>KameraKita FastTrack</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Pre-Redirect Info Modal -->
+  <div id="guideModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-2xl bg-[#e0f2fe] text-[#0284c7] flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900">Petunjuk Penting Sebelum Tanda Tangan</h3>
+            <p class="text-[11px] text-slate-500">Mohon ikuti 3 langkah berikut:</p>
+          </div>
+        </div>
+        <button id="closeGuideBtn" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center text-xs">✕</button>
+      </div>
+
+      <ol class="space-y-2.5 text-[12px] text-slate-700 bg-[#f8fcff] border border-[#e0f2fe] rounded-2xl p-3.5">
+        <li class="flex items-start gap-2">
+          <span class="w-5 h-5 rounded-full bg-[#0284c7] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <span>Anda akan diarahkan ke halaman tanda tangan dokumen klien.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <span class="w-5 h-5 rounded-full bg-[#0284c7] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <span>Setelah selesai tanda tangan, <strong>wajib Download file PDF</strong> hasilnya ke perangkat Anda.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <span class="w-5 h-5 rounded-full bg-[#0284c7] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <span><strong>Kembali ke halaman ini</strong> lalu upload file PDF tersebut pada Langkah 2 agar status Anda menjadi <strong>Sudah Sign</strong>.</span>
+        </li>
+      </ol>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="cancelGuideBtn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50">
+          Batal
+        </button>
+        <a
+          id="confirmRedirectLink"
+          href="#"
+          target="_blank"
+          rel="noopener"
+          class="px-4 py-2 rounded-xl btn-primary-gradient text-xs font-semibold text-white inline-flex items-center gap-1.5"
+        >
+          <span>Saya Mengerti, Lanjut</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      let workers = [];
+      let currentFilter = 'all';
+      let selectedWorker = null;
+
+      const alertBox = document.getElementById('alertBox');
+      const listView = document.getElementById('listView');
+      const detailView = document.getElementById('detailView');
+      const searchInput = document.getElementById('searchInput');
+      const listCount = document.getElementById('listCount');
+      const workerListContainer = document.getElementById('workerListContainer');
+
+      const backToListBtn = document.getElementById('backToListBtn');
+      const dWorkerId = document.getElementById('dWorkerId');
+      const dWorkerName = document.getElementById('dWorkerName');
+      const dStatusBadge = document.getElementById('dStatusBadge');
+      const openSigningGuideBtn = document.getElementById('openSigningGuideBtn');
+      const noLinkNotice = document.getElementById('noLinkNotice');
+
+      const pdfUploadForm = document.getElementById('pdfUploadForm');
+      const pdfFileInput = document.getElementById('pdfFileInput');
+      const pdfFileLabel = document.getElementById('pdfFileLabel');
+      const uploadPdfBtn = document.getElementById('uploadPdfBtn');
+      const signedSuccessBox = document.getElementById('signedSuccessBox');
+      const signedFileMeta = document.getElementById('signedFileMeta');
+
+      const guideModal = document.getElementById('guideModal');
+      const closeGuideBtn = document.getElementById('closeGuideBtn');
+      const cancelGuideBtn = document.getElementById('cancelGuideBtn');
+      const confirmRedirectLink = document.getElementById('confirmRedirectLink');
+
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function showAlert(msg, type = 'error') {
+        alertBox.textContent = msg;
+        alertBox.className = 'mb-4 rounded-[10px] border px-3 py-2.5 text-[12px] leading-snug ' +
+          (type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-red-50 border-red-200 text-red-700');
+      }
+
+      function hideAlert() {
+        alertBox.className = 'hidden';
+      }
+
+      function renderList() {
+        const term = searchInput.value.trim().toLowerCase();
+        const filtered = workers.filter((w) => {
+          if (currentFilter === 'signed' && !w.is_signed) return false;
+          if (currentFilter === 'unsigned' && w.is_signed) return false;
+          if (term) {
+            const hay = `${w.worker_id} ${w.full_name}`.toLowerCase();
+            const compactId = String(w.worker_id || '').toLowerCase().replace(/[\s\-_]+/g, '');
+            const compactTerm = term.replace(/[\s\-_]+/g, '');
+            if (!hay.includes(term) && (!compactTerm || !compactId.includes(compactTerm))) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        listCount.textContent = `${filtered.length} dari ${workers.length} worker`;
+
+        workerListContainer.innerHTML = filtered.map((w) => {
+          const isSigned = Boolean(w.is_signed);
+          const hasLink = Boolean(w.has_signing_link);
+          return `
+            <button
+              type="button"
+              data-select-worker="${esc(w.worker_id)}"
+              class="w-full text-left rounded-2xl border ${isSigned ? 'border-emerald-200/80 bg-emerald-50/30 hover:bg-emerald-50/60' : 'border-[#e7e7e7] bg-white hover:bg-[#f8fcff] hover:border-[#bae6fd]'} p-3.5 transition-colors flex items-center justify-between gap-3"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-[11px]">${esc(w.worker_id)}</span>
+                  ${isSigned
+                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold text-[10px]">● Sudah Sign</span>'
+                    : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[10px]">● Belum Sign</span>'}
+                </div>
+                <div class="text-[13px] font-semibold text-[#0f172a] truncate mt-1">${esc(w.full_name || 'Worker ' + w.worker_id)}</div>
+                <div class="text-[11px] text-[#64748b] mt-0.5">
+                  ${hasLink ? 'Link tanda tangan tersedia' : 'Link belum disiapkan admin'}
+                </div>
+              </div>
+              <span class="shrink-0 px-3 py-1.5 rounded-xl bg-[#e0f2fe] text-[#0369a1] text-[11px] font-semibold">
+                ${isSigned ? 'Detail →' : 'Sign →'}
+              </span>
+            </button>
+          `;
+        }).join('') || `
+          <div class="py-10 text-center text-[12px] text-[#64748b]">
+            Tidak ada worker yang cocok dengan pencarian Anda.
+          </div>
+        `;
+      }
+
+      function showDetail(worker, pushUrl = true) {
+        selectedWorker = worker;
+        hideAlert();
+        listView.classList.add('hidden');
+        detailView.classList.remove('hidden');
+
+        if (pushUrl) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('id', worker.worker_id);
+          window.history.pushState({}, '', url);
+        }
+
+        dWorkerId.textContent = worker.worker_id;
+        dWorkerName.textContent = worker.full_name || `Worker ${worker.worker_id}`;
+
+        const isSigned = Boolean(worker.is_signed);
+        dStatusBadge.innerHTML = isSigned
+          ? '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">● Sudah Sign</span>'
+          : '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">● Belum Sign</span>';
+
+        const hasLink = Boolean(worker.signing_link);
+        openSigningGuideBtn.classList.toggle('hidden', !hasLink);
+        noLinkNotice.classList.toggle('hidden', hasLink);
+        confirmRedirectLink.href = worker.signing_link || '#';
+
+        if (worker.has_signed_pdf) {
+          signedSuccessBox.classList.remove('hidden');
+          const dtText = worker.signed_at ? new Date(worker.signed_at).toLocaleString('id-ID') : '';
+          signedFileMeta.textContent = `${worker.signed_pdf_filename || 'signed.pdf'}${dtText ? ' • ' + dtText : ''}`;
+        } else {
+          signedSuccessBox.classList.add('hidden');
+        }
+
+        pdfFileInput.value = '';
+        pdfFileLabel.textContent = worker.has_signed_pdf ? 'Pilih File PDF Baru (jika ingin ganti)' : 'Pilih File PDF (.pdf)';
+        uploadPdfBtn.disabled = true;
+      }
+
+      function showList(pushUrl = true) {
+        selectedWorker = null;
+        hideAlert();
+        detailView.classList.add('hidden');
+        listView.classList.remove('hidden');
+        if (pushUrl) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('id');
+          window.history.pushState({}, '', url);
+        }
+        renderList();
+      }
+
+      async function loadWorkers() {
+        try {
+          const res = await fetch('api.php?action=public_workers');
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Gagal memuat daftar worker.');
+          workers = data.workers || [];
+
+          const urlId = new URLSearchParams(window.location.search).get('id');
+          if (urlId) {
+            const match = workers.find((w) => w.worker_id.toUpperCase() === urlId.trim().toUpperCase());
+            if (match) {
+              showDetail(match, false);
+              return;
+            }
+            showAlert(`Worker ID "${urlId}" tidak ditemukan.`, 'error');
+          }
+          renderList();
+        } catch (err) {
+          listCount.textContent = 'Gagal memuat';
+          showAlert(err.message || 'Gagal memuat data worker.');
+        }
+      }
+
+      searchInput.addEventListener('input', renderList);
+
+      document.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentFilter = btn.getAttribute('data-filter') || 'all';
+          document.querySelectorAll('.filter-pill').forEach((b) => {
+            const active = b === btn;
+            b.className = 'filter-pill px-2.5 py-1 rounded-lg text-[11px] font-medium ' +
+              (active ? 'bg-white text-[#0369a1] shadow-2xs' : 'text-slate-600');
+          });
+          renderList();
+        });
+      });
+
+      workerListContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-select-worker]');
+        if (!btn) return;
+        const wid = btn.getAttribute('data-select-worker');
+        const found = workers.find((w) => w.worker_id === wid);
+        if (found) showDetail(found, true);
+      });
+
+      backToListBtn.addEventListener('click', () => showList(true));
+
+      openSigningGuideBtn.addEventListener('click', () => {
+        if (!selectedWorker || !selectedWorker.signing_link) return;
+        guideModal.classList.remove('hidden');
+      });
+
+      function closeGuide() {
+        guideModal.classList.add('hidden');
+      }
+
+      closeGuideBtn.addEventListener('click', closeGuide);
+      cancelGuideBtn.addEventListener('click', closeGuide);
+      confirmRedirectLink.addEventListener('click', () => {
+        setTimeout(closeGuide, 150);
+      });
+      guideModal.addEventListener('click', (e) => {
+        if (e.target === guideModal) closeGuide();
+      });
+
+      pdfFileInput.addEventListener('change', () => {
+        const file = pdfFileInput.files && pdfFileInput.files[0];
+        if (!file) {
+          pdfFileLabel.textContent = 'Pilih File PDF (.pdf)';
+          uploadPdfBtn.disabled = true;
+          return;
+        }
+        pdfFileLabel.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        uploadPdfBtn.disabled = false;
+      });
+
+      pdfUploadForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!selectedWorker || !pdfFileInput.files || !pdfFileInput.files[0]) return;
+        hideAlert();
+
+        const file = pdfFileInput.files[0];
+        const fd = new FormData();
+        fd.append('worker_id', selectedWorker.worker_id);
+        fd.append('signed_pdf', file);
+
+        uploadPdfBtn.disabled = true;
+        uploadPdfBtn.textContent = 'Mengupload PDF...';
+
+        try {
+          const res = await fetch('api.php?action=upload_signed_pdf', {
+            method: 'POST',
+            body: fd,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Gagal mengupload PDF.');
+
+          if (data.worker) {
+            const idx = workers.findIndex((w) => w.worker_id === data.worker.worker_id);
+            if (idx !== -1) workers[idx] = data.worker;
+            showDetail(data.worker, false);
+            showAlert('PDF bertanda tangan berhasil dikirim! Status Anda sekarang Sudah Sign.', 'success');
+          }
+        } catch (err) {
+          showAlert(err.message || 'Gagal mengupload PDF.');
+          uploadPdfBtn.disabled = false;
+        } finally {
+          uploadPdfBtn.textContent = 'Kirim PDF Bertanda Tangan';
+        }
+      });
+
+      window.addEventListener('popstate', () => {
+        const urlId = new URLSearchParams(window.location.search).get('id');
+        if (urlId) {
+          const match = workers.find((w) => w.worker_id.toUpperCase() === urlId.trim().toUpperCase());
+          if (match) {
+            showDetail(match, false);
+            return;
+          }
+        }
+        showList(false);
+      });
+
+      loadWorkers();
+    })();
+  </script>
+</body>
+</html>

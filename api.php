@@ -15,6 +15,8 @@ const DEFAULT_CHUNK_SIZE = 8388608; // 8 MB (32 * 256 KB — optimal for 1-10 GB
 const DATA_DIR = __DIR__ . '/data';
 const SESSIONS_DIR = DATA_DIR . '/sessions';
 const SUBMISSIONS_FILE = DATA_DIR . '/submissions.jsonl';
+const WORKERS_FILE = DATA_DIR . '/workers.json';
+const SIGNED_PDFS_DIR = DATA_DIR . '/signed_pdfs';
 const LOCAL_STORAGE_DIR = __DIR__ . '/storage';
 
 function jsonResponse(array $data, int $status = 200): never
@@ -22,6 +24,164 @@ function jsonResponse(array $data, int $status = 200): never
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+function requireAdminPin(bool $allowQueryPin = false): void
+{
+    $adminPin = Env::get('ADMIN_PIN', 'fasttrack2026');
+    $providedPin = (string) ($_SERVER['HTTP_X_ADMIN_PIN'] ?? ($allowQueryPin ? ($_GET['pin'] ?? '') : ''));
+    if ($adminPin === '' || !hash_equals($adminPin, $providedPin)) {
+        jsonResponse(['error' => 'PIN admin salah.'], 401);
+    }
+}
+
+function normalizeWorkerId(string $id): string
+{
+    return strtoupper(mb_substr(trim($id), 0, 64));
+}
+
+function safeWorkerFileSlug(string $workerId): string
+{
+    $slug = preg_replace('/[^A-Za-z0-9\-_]+/', '_', trim($workerId)) ?? '';
+    return $slug !== '' ? $slug : 'worker';
+}
+
+/**
+ * @return array<string, array<string, mixed>>
+ */
+function loadRawWorkers(): array
+{
+    if (!is_file(WORKERS_FILE)) {
+        return [];
+    }
+    $raw = file_get_contents(WORKERS_FILE);
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+/**
+ * @param array<string, array<string, mixed>> $workers
+ */
+function saveRawWorkers(array $workers): void
+{
+    ensureDir(DATA_DIR);
+    file_put_contents(
+        WORKERS_FILE,
+        json_encode($workers, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        LOCK_EX
+    );
+}
+
+/**
+ * Sync workers map with submissions.jsonl (grouped by custom_id) and return sorted list.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function loadWorkersSynced(): array
+{
+    $workers = loadRawWorkers();
+    $statsByWorker = [];
+    $changed = false;
+
+    if (is_file(SUBMISSIONS_FILE)) {
+        $lines = file(SUBMISSIONS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        foreach ($lines as $line) {
+            $row = json_decode($line, true);
+            if (!is_array($row)) {
+                continue;
+            }
+            $wid = normalizeWorkerId((string) ($row['custom_id'] ?? ''));
+            if ($wid === '') {
+                continue;
+            }
+            if (!isset($statsByWorker[$wid])) {
+                $statsByWorker[$wid] = [
+                    'video_count' => 0,
+                    'full_name' => '',
+                    'city' => '',
+                ];
+            }
+            $statsByWorker[$wid]['video_count']++;
+            if ($statsByWorker[$wid]['full_name'] === '' && !empty($row['full_name'])) {
+                $statsByWorker[$wid]['full_name'] = trim((string) $row['full_name']);
+            }
+            if ($statsByWorker[$wid]['city'] === '' && !empty($row['city'])) {
+                $statsByWorker[$wid]['city'] = trim((string) $row['city']);
+            }
+        }
+    }
+
+    foreach ($statsByWorker as $wid => $st) {
+        if (!isset($workers[$wid]) || !is_array($workers[$wid])) {
+            $workers[$wid] = [
+                'worker_id' => $wid,
+                'full_name' => $st['full_name'],
+                'signing_link' => '',
+                'is_signed' => false,
+                'signed_at' => null,
+                'signed_pdf_filename' => '',
+                'signed_pdf_file' => '',
+                'notes' => '',
+                'updated_at' => gmdate('c'),
+            ];
+            $changed = true;
+        } elseif (($workers[$wid]['full_name'] ?? '') === '' && $st['full_name'] !== '') {
+            $workers[$wid]['full_name'] = $st['full_name'];
+            $changed = true;
+        }
+    }
+
+    if ($changed) {
+        saveRawWorkers($workers);
+    }
+
+    $list = [];
+    foreach ($workers as $wid => $w) {
+        if (!is_array($w)) {
+            continue;
+        }
+        $pdfFile = (string) ($w['signed_pdf_file'] ?? '');
+        $hasPdf = $pdfFile !== '' && is_file(SIGNED_PDFS_DIR . '/' . basename($pdfFile));
+        $st = $statsByWorker[$wid] ?? ['video_count' => 0, 'city' => ''];
+        $list[] = [
+            'worker_id' => $wid,
+            'full_name' => (string) ($w['full_name'] ?? ''),
+            'signing_link' => (string) ($w['signing_link'] ?? ''),
+            'is_signed' => (bool) ($w['is_signed'] ?? false),
+            'signed_at' => $w['signed_at'] ?? null,
+            'signed_pdf_filename' => (string) ($w['signed_pdf_filename'] ?? ''),
+            'has_signed_pdf' => $hasPdf,
+            'video_count' => (int) $st['video_count'],
+            'city' => (string) ($st['city'] ?? ''),
+            'notes' => (string) ($w['notes'] ?? ''),
+            'updated_at' => (string) ($w['updated_at'] ?? ''),
+        ];
+    }
+
+    usort($list, static fn(array $a, array $b): int => strnatcasecmp($a['worker_id'], $b['worker_id']));
+    return $list;
+}
+
+/**
+ * @param array<string, mixed> $w
+ * @return array<string, mixed>
+ */
+function toPublicWorker(array $w): array
+{
+    $link = trim((string) ($w['signing_link'] ?? ''));
+    return [
+        'worker_id' => $w['worker_id'],
+        'full_name' => $w['full_name'],
+        'has_signing_link' => $link !== '',
+        'signing_link' => $link,
+        'is_signed' => (bool) $w['is_signed'],
+        'has_signed_pdf' => (bool) $w['has_signed_pdf'],
+        'signed_pdf_filename' => (string) ($w['signed_pdf_filename'] ?? ''),
+        'signed_at' => $w['signed_at'] ?? null,
+    ];
 }
 
 function readJsonBody(): array
@@ -619,6 +779,216 @@ try {
         jsonResponse([
             'ok' => true,
             'deleted_id' => $targetId,
+        ]);
+    }
+
+    if ($action === 'workers' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        requireAdminPin(true);
+        $workers = loadWorkersSynced();
+        jsonResponse(['workers' => $workers]);
+    }
+
+    if ($action === 'save_worker' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireAdminPin();
+        $body = readJsonBody();
+        $workerId = normalizeWorkerId((string) ($body['worker_id'] ?? ''));
+        if ($workerId === '' || mb_strlen($workerId) > 64) {
+            jsonResponse(['error' => 'Worker ID wajib diisi (maks 64 karakter).'], 422);
+        }
+
+        // Ensure synced first so existing submission-derived fields are present
+        loadWorkersSynced();
+        $workers = loadRawWorkers();
+        $existing = $workers[$workerId] ?? [
+            'worker_id' => $workerId,
+            'full_name' => '',
+            'signing_link' => '',
+            'is_signed' => false,
+            'signed_at' => null,
+            'signed_pdf_filename' => '',
+            'signed_pdf_file' => '',
+            'notes' => '',
+            'updated_at' => gmdate('c'),
+        ];
+
+        if (array_key_exists('full_name', $body)) {
+            $existing['full_name'] = mb_substr(trim((string) $body['full_name']), 0, 120);
+        }
+        if (array_key_exists('signing_link', $body)) {
+            $link = trim((string) $body['signing_link']);
+            if ($link !== '' && !preg_match('#^https?://#i', $link)) {
+                jsonResponse(['error' => 'Signing link harus diawali http:// atau https://.'], 422);
+            }
+            $existing['signing_link'] = mb_substr($link, 0, 2000);
+        }
+        if (array_key_exists('is_signed', $body)) {
+            $isSigned = (bool) $body['is_signed'];
+            $existing['is_signed'] = $isSigned;
+            if ($isSigned && empty($existing['signed_at'])) {
+                $existing['signed_at'] = gmdate('c');
+            } elseif (!$isSigned) {
+                $existing['signed_at'] = null;
+            }
+        }
+        if (array_key_exists('notes', $body)) {
+            $existing['notes'] = mb_substr(trim((string) $body['notes']), 0, 500);
+        }
+
+        $existing['worker_id'] = $workerId;
+        $existing['updated_at'] = gmdate('c');
+        $workers[$workerId] = $existing;
+        saveRawWorkers($workers);
+
+        $synced = loadWorkersSynced();
+        $saved = null;
+        foreach ($synced as $item) {
+            if ($item['worker_id'] === $workerId) {
+                $saved = $item;
+                break;
+            }
+        }
+
+        jsonResponse([
+            'ok' => true,
+            'worker' => $saved,
+        ]);
+    }
+
+    if ($action === 'delete_worker' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireAdminPin();
+        $body = readJsonBody();
+        $workerId = normalizeWorkerId((string) ($body['worker_id'] ?? ''));
+        if ($workerId === '') {
+            jsonResponse(['error' => 'Worker ID tidak valid.'], 422);
+        }
+
+        $workers = loadRawWorkers();
+        if (!isset($workers[$workerId])) {
+            jsonResponse(['error' => 'Worker tidak ditemukan.'], 404);
+        }
+
+        $pdfFile = (string) ($workers[$workerId]['signed_pdf_file'] ?? '');
+        if ($pdfFile !== '') {
+            $fullPath = SIGNED_PDFS_DIR . '/' . basename($pdfFile);
+            if (is_file($fullPath)) {
+                @unlink($fullPath);
+            }
+        }
+
+        unset($workers[$workerId]);
+        saveRawWorkers($workers);
+
+        jsonResponse([
+            'ok' => true,
+            'deleted_worker_id' => $workerId,
+        ]);
+    }
+
+    if ($action === 'download_signed_pdf' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        requireAdminPin(true);
+        $workerId = normalizeWorkerId((string) ($_GET['worker_id'] ?? ''));
+        if ($workerId === '') {
+            jsonResponse(['error' => 'Worker ID tidak valid.'], 422);
+        }
+
+        $workers = loadRawWorkers();
+        $w = $workers[$workerId] ?? null;
+        $pdfFile = is_array($w) ? (string) ($w['signed_pdf_file'] ?? '') : '';
+        $fullPath = $pdfFile !== '' ? SIGNED_PDFS_DIR . '/' . basename($pdfFile) : '';
+
+        if ($fullPath === '' || !is_file($fullPath)) {
+            jsonResponse(['error' => 'File PDF bertanda tangan belum tersedia.'], 404);
+        }
+
+        $downloadName = (string) ($w['signed_pdf_filename'] ?? '');
+        if ($downloadName === '') {
+            $downloadName = safeWorkerFileSlug($workerId) . '_signed.pdf';
+        }
+        $downloadName = preg_replace('/[^A-Za-z0-9._\- ]+/', '_', $downloadName) ?: 'signed.pdf';
+        $disposition = (($_GET['inline'] ?? '') === '1') ? 'inline' : 'attachment';
+
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: ' . $disposition . '; filename="' . $downloadName . '"');
+        header('Content-Length: ' . (string) filesize($fullPath));
+        header('Cache-Control: private, no-store');
+        readfile($fullPath);
+        exit;
+    }
+
+    if ($action === 'public_workers' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        $workers = loadWorkersSynced();
+        $targetId = normalizeWorkerId((string) ($_GET['id'] ?? ''));
+
+        if ($targetId !== '') {
+            foreach ($workers as $w) {
+                if ($w['worker_id'] === $targetId) {
+                    jsonResponse(['worker' => toPublicWorker($w)]);
+                }
+            }
+            jsonResponse(['error' => 'Worker ID tidak ditemukan.'], 404);
+        }
+
+        $publicList = array_map('toPublicWorker', $workers);
+        jsonResponse(['workers' => $publicList]);
+    }
+
+    if ($action === 'upload_signed_pdf' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $workerId = normalizeWorkerId((string) ($_POST['worker_id'] ?? ''));
+        if ($workerId === '') {
+            jsonResponse(['error' => 'Worker ID wajib diisi.'], 422);
+        }
+
+        loadWorkersSynced();
+        $workers = loadRawWorkers();
+        if (!isset($workers[$workerId]) || !is_array($workers[$workerId])) {
+            jsonResponse(['error' => 'Worker ID tidak ditemukan.'], 404);
+        }
+
+        if (!isset($_FILES['signed_pdf']) || $_FILES['signed_pdf']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['error' => 'File PDF wajib dipilih dan tidak boleh gagal upload.'], 422);
+        }
+
+        $tmpPath = (string) $_FILES['signed_pdf']['tmp_name'];
+        $origName = trim((string) ($_FILES['signed_pdf']['name'] ?? 'signed.pdf'));
+        $fileSize = (int) ($_FILES['signed_pdf']['size'] ?? 0);
+
+        if ($fileSize <= 0 || $fileSize > 20 * 1024 * 1024) {
+            jsonResponse(['error' => 'Ukuran file PDF tidak valid (maks 20 MB).'], 422);
+        }
+
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $head = file_get_contents($tmpPath, false, null, 0, 5);
+        if ($ext !== 'pdf' || $head !== '%PDF-') {
+            jsonResponse(['error' => 'File harus berupa dokumen PDF yang valid (.pdf).'], 422);
+        }
+
+        ensureDir(SIGNED_PDFS_DIR);
+        $storedName = safeWorkerFileSlug($workerId) . '_signed.pdf';
+        $destPath = SIGNED_PDFS_DIR . '/' . $storedName;
+
+        if (!move_uploaded_file($tmpPath, $destPath)) {
+            jsonResponse(['error' => 'Gagal menyimpan file PDF di server.'], 500);
+        }
+
+        $workers[$workerId]['signed_pdf_file'] = $storedName;
+        $workers[$workerId]['signed_pdf_filename'] = mb_substr($origName !== '' ? $origName : $storedName, 0, 180);
+        $workers[$workerId]['is_signed'] = true;
+        $workers[$workerId]['signed_at'] = gmdate('c');
+        $workers[$workerId]['updated_at'] = gmdate('c');
+        saveRawWorkers($workers);
+
+        $synced = loadWorkersSynced();
+        $publicWorker = null;
+        foreach ($synced as $item) {
+            if ($item['worker_id'] === $workerId) {
+                $publicWorker = toPublicWorker($item);
+                break;
+            }
+        }
+
+        jsonResponse([
+            'ok' => true,
+            'worker' => $publicWorker,
         ]);
     }
 
