@@ -12,15 +12,217 @@ Env::load(__DIR__ . '/.env');
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 
-const DEFAULT_CHUNK_SIZE = 8388608; // 8 MB (optimal for R2 S3 multipart & Google Drive resumable)
+const DEFAULT_CHUNK_SIZE = 8388608;    // 8 MB (Google Drive resumable default)
+const R2_PROXY_CHUNK_SIZE = 6291456;   // 6 MB (>= 5 MB S3 min, safely under PHP 8M upload_max_filesize)
+const R2_DIRECT_CHUNK_SIZE = 16777216; // 16 MB (fewer HTTP round-trips when browser uploads directly to R2)
 const DATA_DIR = __DIR__ . '/data';
 const SESSIONS_DIR = DATA_DIR . '/sessions';
 const SUBMISSIONS_FILE = DATA_DIR . '/submissions.jsonl';
 const WORKERS_FILE = DATA_DIR . '/workers.json';
 const SETTINGS_FILE = DATA_DIR . '/settings.json';
+const QUEUE_FILE = DATA_DIR . '/upload_queue.json';
 const SIGNED_PDFS_DIR = DATA_DIR . '/signed_pdfs';
 const LOCAL_STORAGE_DIR = __DIR__ . '/storage';
 const FALLBACK_DEFAULT_BATCH = 'batch-02';
+const DEFAULT_MAX_PROXY_SLOTS = 8;
+const QUEUE_ACTIVE_TTL_SEC = 90;
+const QUEUE_WAIT_TTL_SEC = 45;
+
+function getMaxProxySlots(): int
+{
+    $val = (int) Env::get('MAX_CONCURRENT_PROXY_UPLOADS', (string) DEFAULT_MAX_PROXY_SLOTS);
+    return max(1, min(100, $val));
+}
+
+/**
+ * Atomic read-modify-write for the FIFO upload slot queue using flock(LOCK_EX).
+ * Automatically prunes stale active slots (>90s without chunk heartbeat) and stale waiters (>45s).
+ *
+ * @param callable(array{active: array<string, int>, waiting: array<int, array{id: string, ts: int}>}, int): array<string, mixed> $fn
+ * @return array<string, mixed>
+ */
+function withUploadQueueLock(callable $fn): array
+{
+    ensureDir(DATA_DIR);
+    $fp = fopen(QUEUE_FILE, 'c+b');
+    if ($fp === false) {
+        return ['granted' => true, 'position' => 0, 'waiting_count' => 0, 'active_count' => 0, 'max_slots' => getMaxProxySlots()];
+    }
+    try {
+        flock($fp, LOCK_EX);
+        rewind($fp);
+        $raw = stream_get_contents($fp);
+        $state = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
+        if (!is_array($state)) {
+            $state = ['active' => [], 'waiting' => []];
+        }
+        $now = time();
+
+        // Prune stale active slots
+        $active = [];
+        if (is_array($state['active'] ?? null)) {
+            foreach ($state['active'] as $sid => $ts) {
+                if (($now - (int) $ts) <= QUEUE_ACTIVE_TTL_SEC) {
+                    $active[(string) $sid] = (int) $ts;
+                }
+            }
+        }
+
+        // Prune stale waiters (and deduplicate)
+        $waiting = [];
+        $seenWait = [];
+        if (is_array($state['waiting'] ?? null)) {
+            foreach ($state['waiting'] as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $sid = (string) ($entry['id'] ?? '');
+                $ts = (int) ($entry['ts'] ?? 0);
+                if ($sid === '' || isset($active[$sid]) || isset($seenWait[$sid])) {
+                    continue;
+                }
+                if (($now - $ts) <= QUEUE_WAIT_TTL_SEC) {
+                    $seenWait[$sid] = true;
+                    $waiting[] = ['id' => $sid, 'ts' => $ts];
+                }
+            }
+        }
+
+        $cleanState = ['active' => $active, 'waiting' => $waiting];
+        $result = $fn($cleanState, $now);
+        $nextState = $result['_state'] ?? $cleanState;
+        unset($result['_state']);
+
+        rewind($fp);
+        ftruncate($fp, 0);
+        fwrite($fp, json_encode($nextState, JSON_UNESCAPED_SLASHES));
+        fflush($fp);
+        flock($fp, LOCK_UN);
+        return $result;
+    } finally {
+        fclose($fp);
+    }
+}
+
+/**
+ * Request or refresh a FIFO upload slot for a proxy session.
+ *
+ * @return array<string, mixed>
+ */
+function queueAcquireSlot(string $sessionId): array
+{
+    $maxSlots = getMaxProxySlots();
+    return withUploadQueueLock(static function (array $state, int $now) use ($sessionId, $maxSlots): array {
+        $active = $state['active'];
+        $waiting = $state['waiting'];
+
+        // Already holds an active slot
+        if (isset($active[$sessionId])) {
+            $active[$sessionId] = $now;
+            return [
+                '_state' => ['active' => $active, 'waiting' => $waiting],
+                'granted' => true,
+                'position' => 0,
+                'active_count' => count($active),
+                'waiting_count' => count($waiting),
+                'max_slots' => $maxSlots,
+            ];
+        }
+
+        // Find current position in waiting list (if any)
+        $waitIdx = -1;
+        foreach ($waiting as $idx => $entry) {
+            if ($entry['id'] === $sessionId) {
+                $waitIdx = $idx;
+                $waiting[$idx]['ts'] = $now;
+                break;
+            }
+        }
+
+        // Promote if capacity is available and caller is at head of queue (or queue is empty)
+        $freeSlots = $maxSlots - count($active);
+        if ($freeSlots > 0 && ($waitIdx === -1 ? count($waiting) < $freeSlots : $waitIdx < $freeSlots)) {
+            if ($waitIdx !== -1) {
+                array_splice($waiting, $waitIdx, 1);
+            }
+            $active[$sessionId] = $now;
+            return [
+                '_state' => ['active' => $active, 'waiting' => $waiting],
+                'granted' => true,
+                'position' => 0,
+                'active_count' => count($active),
+                'waiting_count' => count($waiting),
+                'max_slots' => $maxSlots,
+            ];
+        }
+
+        // Enqueue at tail if not already waiting
+        if ($waitIdx === -1) {
+            $waiting[] = ['id' => $sessionId, 'ts' => $now];
+            $waitIdx = count($waiting) - 1;
+        }
+
+        return [
+            '_state' => ['active' => $active, 'waiting' => $waiting],
+            'granted' => false,
+            'position' => $waitIdx + 1,
+            'active_count' => count($active),
+            'waiting_count' => count($waiting),
+            'max_slots' => $maxSlots,
+            'retry_after_ms' => 3000,
+        ];
+    });
+}
+
+function queueTouchSlot(string $sessionId): void
+{
+    withUploadQueueLock(static function (array $state, int $now) use ($sessionId): array {
+        if (isset($state['active'][$sessionId])) {
+            $state['active'][$sessionId] = $now;
+        }
+        return ['_state' => $state];
+    });
+}
+
+function queueReleaseSlot(string $sessionId): void
+{
+    withUploadQueueLock(static function (array $state) use ($sessionId): array {
+        unset($state['active'][$sessionId]);
+        $state['waiting'] = array_values(array_filter(
+            $state['waiting'],
+            static fn(array $e): bool => ($e['id'] ?? '') !== $sessionId
+        ));
+        return ['_state' => $state];
+    });
+}
+
+function resolveChunkSize(string $driver): int
+{
+    $envOverride = (int) Env::get('R2_CHUNK_SIZE', '0');
+    if ($envOverride >= 5242880 && $envOverride <= 67108864 && ($driver === 'r2_proxy' || $driver === 'r2_direct')) {
+        return $envOverride;
+    }
+    if ($driver === 'r2_direct') {
+        return R2_DIRECT_CHUNK_SIZE;
+    }
+    if ($driver === 'r2_proxy' || $driver === 'server_chunks') {
+        return R2_PROXY_CHUNK_SIZE;
+    }
+    return DEFAULT_CHUNK_SIZE;
+}
+
+function uploadErrorMessage(int $code): string
+{
+    return match ($code) {
+        UPLOAD_ERR_INI_SIZE => 'Ukuran chunk melebihi batas upload_max_filesize di PHP hosting. Naikkan upload_max_filesize >= 16M atau kecilkan R2_CHUNK_SIZE.',
+        UPLOAD_ERR_FORM_SIZE => 'Ukuran chunk melebihi batas form upload.',
+        UPLOAD_ERR_PARTIAL => 'Chunk hanya terupload sebagian (koneksi terputus).',
+        UPLOAD_ERR_NO_FILE => 'Data chunk tidak diterima oleh server.',
+        UPLOAD_ERR_NO_TMP_DIR => 'Folder temporary PHP tidak tersedia di server.',
+        UPLOAD_ERR_CANT_WRITE => 'Server gagal menulis file chunk ke disk temporary.',
+        default => "Chunk upload gagal (kode error PHP: {$code}).",
+    };
+}
 
 function jsonResponse(array $data, int $status = 200): never
 {
@@ -164,6 +366,39 @@ function loadWorkersSynced(): array
         ];
     }
 
+    usort($list, static fn(array $a, array $b): int => strnatcasecmp($a['worker_id'], $b['worker_id']));
+    return $list;
+}
+
+/**
+ * Fast read of workers.json without scanning submissions.jsonl on every public page load.
+ * Falls back to loadWorkersSynced() only if workers.json does not exist yet.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function loadWorkersFast(): array
+{
+    if (!is_file(WORKERS_FILE)) {
+        return loadWorkersSynced();
+    }
+    $workers = loadRawWorkers();
+    $list = [];
+    foreach ($workers as $wid => $w) {
+        if (!is_array($w)) {
+            continue;
+        }
+        $pdfFile = (string) ($w['signed_pdf_file'] ?? '');
+        $hasPdf = $pdfFile !== '' && is_file(SIGNED_PDFS_DIR . '/' . basename($pdfFile));
+        $list[] = [
+            'worker_id' => $wid,
+            'full_name' => (string) ($w['full_name'] ?? ''),
+            'signing_link' => (string) ($w['signing_link'] ?? ''),
+            'is_signed' => (bool) ($w['is_signed'] ?? false),
+            'signed_at' => $w['signed_at'] ?? null,
+            'signed_pdf_filename' => (string) ($w['signed_pdf_filename'] ?? ''),
+            'has_signed_pdf' => $hasPdf,
+        ];
+    }
     usort($list, static fn(array $a, array $b): int => strnatcasecmp($a['worker_id'], $b['worker_id']));
     return $list;
 }
@@ -611,7 +846,6 @@ try {
     if ($action === 'r2_presign_part' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $body = readJsonBody();
         $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
-        $partNumber = (int) ($body['part_number'] ?? 0);
 
         if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
             jsonResponse(['error' => 'Invalid session ID.'], 422);
@@ -624,26 +858,62 @@ try {
         if (!is_array($session) || ($session['driver'] ?? '') !== 'r2_direct' || ($session['status'] ?? '') !== 'uploading') {
             jsonResponse(['error' => 'Upload session is not active for R2 direct upload.'], 422);
         }
-        if ($partNumber < 1 || $partNumber > (int) ($session['total_parts'] ?? 0)) {
-            jsonResponse(['error' => 'Part number out of range.'], 422);
-        }
 
         $r2 = createR2Client();
         if (!$r2->isConfigured()) {
             jsonResponse(['error' => 'Cloudflare R2 belum dikonfigurasi di server.'], 500);
         }
 
-        $url = $r2->presignUploadPartUrl(
-            (string) $session['r2_object_key'],
-            (string) $session['r2_upload_id'],
-            $partNumber,
-            900
-        );
+        $totalParts = (int) ($session['total_parts'] ?? 0);
+        $objectKey = (string) $session['r2_object_key'];
+        $uploadId = (string) $session['r2_upload_id'];
 
+        // Batch mode: part_numbers: [1, 2, ..., 16] (max 32 per call)
+        if (is_array($body['part_numbers'] ?? null) && count($body['part_numbers']) > 0) {
+            $urls = [];
+            $slice = array_slice($body['part_numbers'], 0, 32);
+            foreach ($slice as $rawNum) {
+                $pNum = (int) $rawNum;
+                if ($pNum < 1 || $pNum > $totalParts) {
+                    continue;
+                }
+                $urls[(string) $pNum] = $r2->presignUploadPartUrl($objectKey, $uploadId, $pNum, 900);
+            }
+            if (count($urls) === 0) {
+                jsonResponse(['error' => 'No valid part numbers provided.'], 422);
+            }
+            jsonResponse(['urls' => $urls]);
+        }
+
+        $partNumber = (int) ($body['part_number'] ?? 0);
+        if ($partNumber < 1 || $partNumber > $totalParts) {
+            jsonResponse(['error' => 'Part number out of range.'], 422);
+        }
+
+        $url = $r2->presignUploadPartUrl($objectKey, $uploadId, $partNumber, 900);
         jsonResponse([
             'part_number' => $partNumber,
             'url' => $url,
         ]);
+    }
+
+    if ($action === 'queue_acquire' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            jsonResponse(['error' => 'Invalid session ID.'], 422);
+        }
+        $slot = queueAcquireSlot($sessionId);
+        jsonResponse($slot);
+    }
+
+    if ($action === 'queue_release' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
+        if (preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            queueReleaseSlot($sessionId);
+        }
+        jsonResponse(['ok' => true]);
     }
 
     if ($action === 'init' && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -742,6 +1012,8 @@ try {
             // Structure required by 1618: batch / person / activity / original_filename
             $r2ObjectKey = "{$activeBatch}/{$workerId}/{$taskName}/{$safeOriginalFilename}";
             $r2Driver = $settings['r2_upload_mode'] === 'direct' ? 'r2_direct' : 'r2_proxy';
+            $chunkSize = resolveChunkSize($r2Driver);
+            $totalParts = (int) ceil($totalBytes / $chunkSize);
 
             $uploadId = $r2->createMultipartUpload($r2ObjectKey, $contentType, [
                 'batch' => $activeBatch,
@@ -883,6 +1155,8 @@ try {
         }
 
         // Local fallback when neither R2 nor Google Drive credentials are configured
+        $chunkSize = resolveChunkSize('server_chunks');
+        $totalParts = (int) ceil($totalBytes / $chunkSize);
         $localWorkerSegment = $workerId !== '' ? $workerId : $nameSlug;
         $objectKey = "{$activeBatch}/{$localWorkerSegment}/{$taskSlug}/{$safeOriginalFilename}";
         $session = [
@@ -938,6 +1212,8 @@ try {
     }
 
     if ($action === 'upload_part' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        @set_time_limit(300);
+
         $sessionId = trim((string) ($_POST['upload_session_id'] ?? ''));
         $partNumber = (int) ($_POST['part_number'] ?? 0);
 
@@ -957,9 +1233,15 @@ try {
         if ($partNumber < 1 || $partNumber > (int) $session['total_parts']) {
             jsonResponse(['error' => 'Part number out of range.'], 422);
         }
-        if (!isset($_FILES['chunk']) || $_FILES['chunk']['error'] !== UPLOAD_ERR_OK) {
-            jsonResponse(['error' => 'Chunk upload failed.'], 422);
+        if (!isset($_FILES['chunk'])) {
+            jsonResponse(['error' => 'Data chunk tidak diterima (cek batas post_max_size di server).'], 422);
         }
+        if ($_FILES['chunk']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['error' => uploadErrorMessage((int) $_FILES['chunk']['error'])], 422);
+        }
+
+        // Refresh queue slot heartbeat so active uploaders stay prioritized
+        queueTouchSlot($sessionId);
 
         if ($driver === 'r2_proxy') {
             $r2 = createR2Client();
@@ -999,6 +1281,7 @@ try {
     }
 
     if ($action === 'complete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        @set_time_limit(300);
         $body = readJsonBody();
         $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
         $driveFileId = trim((string) ($body['drive_file_id'] ?? ''));
@@ -1158,6 +1441,7 @@ try {
         );
 
         notifyGoogleSheets($record);
+        queueReleaseSlot($sessionId);
 
         jsonResponse([
             'ok' => true,
@@ -1170,6 +1454,7 @@ try {
         $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
 
         if (preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            queueReleaseSlot($sessionId);
             $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
             if (is_file($sessionFile)) {
                 $session = json_decode((string) file_get_contents($sessionFile), true);
@@ -1619,7 +1904,7 @@ try {
     }
 
     if ($action === 'public_workers' && $_SERVER['REQUEST_METHOD'] === 'GET') {
-        $workers = loadWorkersSynced();
+        $workers = loadWorkersFast();
         $targetId = normalizeWorkerId((string) ($_GET['id'] ?? ''));
 
         if ($targetId !== '') {

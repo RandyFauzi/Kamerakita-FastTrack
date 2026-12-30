@@ -8,6 +8,8 @@
   <link rel="shortcut icon" href="favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.tailwindcss.com" />
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -487,7 +489,9 @@
     (() => {
       const MAX_FILES = 5;
       const MAX_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
-      const PARALLEL_PARTS = 3;
+      const PARALLEL_PARTS_PROXY = 2;   // Hemat worker PHP-FPM saat banyak user upload bersamaan
+      const PARALLEL_PARTS_DIRECT = 4;  // Setara rclone --s3-upload-concurrency 4 (nol beban PHP)
+      const PRESIGN_BATCH_SIZE = 16;    // Minta 16 presigned URL sekaligus per request
       const MAX_PART_RETRIES = 4;
       const LONG_VIDEO_THRESHOLD_SEC = 20 * 60; // 20 menit
 
@@ -860,8 +864,9 @@
         const incoming = Array.from(fileList || []);
         if (incoming.length === 0) return;
 
+        const candidates = [];
         for (const f of incoming) {
-          if (selectedFiles.length >= MAX_FILES) {
+          if (selectedFiles.length + candidates.length >= MAX_FILES) {
             showAlert(`Maksimal ${MAX_FILES} file video dalam 1 kali upload.`);
             break;
           }
@@ -871,19 +876,27 @@
           }
           const alreadyPicked = selectedFiles.some(
             (it) => it.file.name === f.name && it.file.size === f.size && it.file.lastModified === f.lastModified
+          ) || candidates.some(
+            (cf) => cf.name === f.name && cf.size === f.size && cf.lastModified === f.lastModified
           );
           if (alreadyPicked) continue;
+          candidates.push(f);
+        }
 
-          const meta = await inspectVideoFile(f);
+        if (candidates.length === 0) {
+          videoInput.value = '';
+          return;
+        }
+
+        const inspected = await Promise.all(candidates.map(async (f) => {
+          const [meta, duplicateInfo] = await Promise.all([
+            inspectVideoFile(f),
+            checkDuplicateFile(f),
+          ]);
           const isTooShort = meta.durationSeconds > 0 && meta.durationSeconds < 60;
           const isLong = meta.durationSeconds > LONG_VIDEO_THRESHOLD_SEC;
-          const duplicateInfo = await checkDuplicateFile(f);
 
-          if (meta.cameraModelHint && !deviceModelInput.value.trim()) {
-            deviceModelInput.value = meta.cameraModelHint;
-          }
-
-          selectedFiles.push({
+          return {
             file: f,
             durationSeconds: meta.durationSeconds,
             durationText: meta.durationSeconds > 0 ? formatDuration(meta.durationSeconds) : '',
@@ -895,6 +908,7 @@
             isHdr: meta.isHdr,
             hdrFormat: meta.hdrFormat,
             videoCodec: meta.videoCodec,
+            cameraModelHint: meta.cameraModelHint,
             sessionStartLocal: meta.sessionStartLocal,
             utcOffset: meta.utcOffset,
             recordedAtSource: meta.recordedAtSource,
@@ -902,7 +916,14 @@
             isTooShort,
             isLong,
             duplicateInfo,
-          });
+          };
+        }));
+
+        for (const item of inspected) {
+          if (item.cameraModelHint && !deviceModelInput.value.trim()) {
+            deviceModelInput.value = item.cameraModelHint;
+          }
+          selectedFiles.push(item);
         }
 
         renderSelectedFiles();
@@ -1213,28 +1234,83 @@
         throw lastErr;
       }
 
-      async function uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProgress) {
+      async function waitForUploadSlot(sessionId, signal) {
+        while (true) {
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          try {
+            const res = await fetch('api.php?action=queue_acquire', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal,
+              body: JSON.stringify({ upload_session_id: sessionId }),
+            });
+            if (!res.ok) return; // Fail open if endpoint unavailable
+            const data = await res.json();
+            if (data.granted) return;
+            const waitMs = Math.max(1500, Math.min(8000, Number(data.retry_after_ms) || 3000));
+            await new Promise((resolve, reject) => {
+              const timer = setTimeout(resolve, waitMs);
+              const onAbort = () => {
+                clearTimeout(timer);
+                reject(new DOMException('Aborted', 'AbortError'));
+              };
+              signal.addEventListener('abort', onAbort, { once: true });
+            });
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            await new Promise((r) => setTimeout(r, 2000));
+          }
+        }
+      }
+
+      async function fetchPresignedBatch(sessionId, partNumbers, signal) {
+        if (!partNumbers || partNumbers.length === 0) return new Map();
+        const res = await fetch('api.php?action=r2_presign_part', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            upload_session_id: sessionId,
+            part_numbers: partNumbers,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.urls) {
+          throw new Error(data.error || 'Gagal mendapatkan batch presigned URL R2.');
+        }
+        const map = new Map();
+        Object.entries(data.urls).forEach(([pNum, url]) => {
+          map.set(Number(pNum), String(url));
+        });
+        return map;
+      }
+
+      async function uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProgress, cachedUrl = '') {
         let lastErr = null;
         for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
           try {
-            const presignRes = await fetch('api.php?action=r2_presign_part', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              signal,
-              body: JSON.stringify({
-                upload_session_id: sessionId,
-                part_number: partNumber,
-              }),
-            });
-            const presignData = await presignRes.json();
-            if (!presignRes.ok || !presignData.url) {
-              throw new Error(presignData.error || 'Gagal mendapatkan presigned URL R2.');
+            let putUrl = (attempt === 1 && cachedUrl) ? cachedUrl : '';
+            if (!putUrl) {
+              const presignRes = await fetch('api.php?action=r2_presign_part', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal,
+                body: JSON.stringify({
+                  upload_session_id: sessionId,
+                  part_number: partNumber,
+                }),
+              });
+              const presignData = await presignRes.json();
+              if (!presignRes.ok || !presignData.url) {
+                throw new Error(presignData.error || 'Gagal mendapatkan presigned URL R2.');
+              }
+              putUrl = presignData.url;
             }
 
             const etag = await new Promise((resolve, reject) => {
               const xhr = new XMLHttpRequest();
-              xhr.open('PUT', presignData.url, true);
+              xhr.open('PUT', putUrl, true);
               xhr.timeout = 10 * 60 * 1000;
 
               const onAbort = () => xhr.abort();
@@ -1428,6 +1504,10 @@
         let completedR2PartsPayload = [];
 
         if (sessionData.driver === 'r2_proxy' || sessionData.driver === 'r2_direct') {
+          if (sessionData.driver === 'r2_proxy') {
+            await waitForUploadSlot(sessionId, signal);
+          }
+
           const partBytesDone = new Array(totalParts).fill(0);
           for (let idx = 0; idx < totalParts; idx++) {
             const partNumber = idx + 1;
@@ -1446,6 +1526,41 @@
             }
           }
 
+          const presignCache = new Map();
+          let presignCursor = 0;
+          let presignInFlight = null;
+
+          async function getPresignedUrlForPart(partNumber) {
+            if (presignCache.has(partNumber)) {
+              const url = presignCache.get(partNumber);
+              presignCache.delete(partNumber);
+              return url;
+            }
+            if (!presignInFlight) {
+              const batchNums = [];
+              while (presignCursor < pendingIndices.length && batchNums.length < PRESIGN_BATCH_SIZE) {
+                const pNum = pendingIndices[presignCursor++] + 1;
+                if (!presignCache.has(pNum)) {
+                  batchNums.push(pNum);
+                }
+              }
+              if (!batchNums.includes(partNumber)) {
+                batchNums.unshift(partNumber);
+              }
+              presignInFlight = fetchPresignedBatch(sessionId, batchNums, signal)
+                .then((map) => {
+                  map.forEach((u, k) => presignCache.set(k, u));
+                })
+                .finally(() => {
+                  presignInFlight = null;
+                });
+            }
+            await presignInFlight;
+            const url = presignCache.get(partNumber) || '';
+            presignCache.delete(partNumber);
+            return url;
+          }
+
           let cursor = 0;
           async function r2Worker() {
             while (cursor < pendingIndices.length) {
@@ -1460,9 +1575,13 @@
                 onProgress(partBytesDone.reduce((a, b) => a + b, 0));
               };
 
-              const res = sessionData.driver === 'r2_direct'
-                ? await uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProg)
-                : await uploadChunkViaApiWithRetry(sessionId, partNumber, blob, signal, onChunkProg);
+              let res;
+              if (sessionData.driver === 'r2_direct') {
+                const cachedUrl = await getPresignedUrlForPart(partNumber);
+                res = await uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProg, cachedUrl);
+              } else {
+                res = await uploadChunkViaApiWithRetry(sessionId, partNumber, blob, signal, onChunkProg);
+              }
 
               if (res && res.etag) {
                 uploadedR2Parts.set(partNumber, String(res.etag));
@@ -1477,7 +1596,8 @@
             }
           }
 
-          const workerCount = Math.min(PARALLEL_PARTS, Math.max(1, pendingIndices.length));
+          const maxWorkers = sessionData.driver === 'r2_direct' ? PARALLEL_PARTS_DIRECT : PARALLEL_PARTS_PROXY;
+          const workerCount = Math.min(maxWorkers, Math.max(1, pendingIndices.length));
           await Promise.all(Array.from({ length: workerCount }, () => r2Worker()));
 
           completedR2PartsPayload = Array.from(uploadedR2Parts.entries())
@@ -1519,7 +1639,8 @@
             }
           }
         } else {
-          // Local server_chunks fallback (parallel)
+          // Local server_chunks fallback (parallel, guarded by background queue)
+          await waitForUploadSlot(sessionId, signal);
           const partBytesDone = new Array(totalParts).fill(0);
           let nextIndex = 0;
           async function worker() {
@@ -1537,7 +1658,7 @@
               onProgress(partBytesDone.reduce((a, b) => a + b, 0));
             }
           }
-          const workers = Array.from({ length: Math.min(PARALLEL_PARTS, totalParts) }, () => worker());
+          const workers = Array.from({ length: Math.min(PARALLEL_PARTS_PROXY, totalParts) }, () => worker());
           await Promise.all(workers);
         }
 
