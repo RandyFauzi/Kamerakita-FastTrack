@@ -99,13 +99,22 @@
           </p>
         </div>
 
-        <a
-          href="sign.html"
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f0f9ff] border border-[#bae6fd] text-[11px] font-medium text-[#0369a1] hover:bg-[#e0f2fe] transition-colors"
-        >
-          <span>Tanda Tangan Dokumen Worker</span>
-          <span>→</span>
-        </a>
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          <span
+            id="activeBatchBadge"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="activeBatchBadgeText">Batch: batch-02</span>
+          </span>
+          <a
+            href="sign.html"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f0f9ff] border border-[#bae6fd] text-[11px] font-medium text-[#0369a1] hover:bg-[#e0f2fe] transition-colors"
+          >
+            <span>Tanda Tangan Dokumen Worker</span>
+            <span>→</span>
+          </a>
+        </div>
       </div>
 
       <!-- Alert Banner -->
@@ -113,6 +122,31 @@
 
       <!-- Upload Form -->
       <form id="uploadForm" class="flex flex-col gap-4" novalidate>
+
+        <!-- 0. Worker ID / Person ID (KK-021) -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="workerIdInput" class="text-[12px] font-medium text-[#404040]">
+              Worker ID <span id="workerIdRequiredStar" class="text-red-500">*</span>
+            </label>
+            <span id="workerIdStatusBadge" class="hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Terverifikasi
+            </span>
+          </div>
+          <input
+            id="workerIdInput"
+            name="worker_id"
+            type="text"
+            list="workerIdSuggestions"
+            required
+            maxlength="64"
+            autocomplete="off"
+            placeholder="Contoh: KK-021"
+            class="w-full bg-white border border-[#e7e7e7] rounded-[6px] p-[10px] text-[12px] uppercase tracking-wide font-medium text-[#0f172a] placeholder-[#64748b] placeholder:normal-case placeholder:font-normal focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+          />
+          <datalist id="workerIdSuggestions"></datalist>
+          <p id="targetPathPreview" class="hidden text-[10px] text-[#64748b] bg-[#f8fafc] border border-[#e2e8f0] rounded-[6px] px-2.5 py-1.5 font-mono truncate"></p>
+        </div>
 
         <!-- 1. Nama Lengkap -->
         <div class="flex flex-col gap-2">
@@ -379,7 +413,7 @@
 
       <!-- Footer -->
       <p class="mt-6 text-center text-[11px] text-[#94a3b8]">
-        KameraKita FastTrack • Google Drive Resumable Upload
+        KameraKita FastTrack • Direct Resumable Upload
       </p>
     </div>
   </main>
@@ -396,7 +430,7 @@
       <div class="px-5 pt-5 pb-3 border-b border-[#f1f5f9] flex items-center justify-between gap-3">
         <div>
           <h2 id="rulesModalTitle" class="text-[15px] font-semibold text-[#0f172a]">
-            Aturan &amp; Konten yang Tidak Diterima
+            Aturan Rekam &amp; Konten yang Ditolak
           </h2>
           <p class="text-[11px] text-[#64748b] mt-0.5">
             Harap baca sampai selesai sebelum mencentang persetujuan.
@@ -413,25 +447,25 @@
       </div>
 
       <div class="p-5 overflow-y-auto task-scroll space-y-4 text-[12px] leading-relaxed text-[#334155]">
-        <div class="rounded-[10px] bg-[#f0f9ff] border border-[#bae6fd] p-3 text-[#075985]">
-          <p class="font-semibold mb-1">Wajib Video Asli (Untouched):</p>
-          <p class="text-[11px]">
-            Gunakan file video asli langsung dari kamera HP. Jangan diedit, dipotong (trim), dikompres, atau dikirim ulang melalui WhatsApp / Google Photos.
-          </p>
+        <div class="rounded-[10px] bg-[#f0f9ff] border border-[#bae6fd] p-3 text-[#075985] space-y-1.5">
+          <p class="font-semibold">Cara Rekam Wajib (How to Record):</p>
+          <ul class="space-y-1 list-disc pl-4 text-[11px]">
+            <li><strong>HP dipasang di kepala (head-mounted)</strong>, posisi lurus (tidak miring), cahaya terang &amp; fokus.</li>
+            <li><strong>Full HD (1080p+) di 30 fps</strong>, matikan HDR (wajib SDR), dan wajib ada suara (audio).</li>
+            <li><strong>1 tugas utuh per video</strong>, durasi <strong>1–20 menit</strong>, file asli tanpa cut, edit, kompres, filter, atau kirim lewat WhatsApp.</li>
+            <li><strong>Kirim 1 video tes dulu</strong> per orang &amp; per aktivitas sebelum lanjut merekam banyak.</li>
+          </ul>
         </div>
 
         <div>
-          <p class="font-semibold text-red-700 mb-2">Konten yang TIDAK Diterima:</p>
+          <p class="font-semibold text-red-700 mb-2">Yang Pasti DITOLAK (What Gets Rejected):</p>
           <ul class="space-y-2 list-disc pl-4 text-[11.5px] text-[#334155]">
-            <li>Pekerjaan HVAC (servis AC/pendingin ruangan) dan pangkas rambut (<em>barbering</em>).</li>
-            <li>Pekerjaan rumah tangga (bersih-bersih, mencuci baju, mencuci piring, merapikan barang, mengurus hewan peliharaan, <em>packing</em>).</li>
-            <li>Olahraga, menyetir, atau mengoperasikan kendaraan <strong>(memperbaiki kendaraan diperbolehkan)</strong>.</li>
-            <li>Tur renovasi rumah, berkebun umum, memelihara ikan, atau review gadget.</li>
-            <li>Kerajinan tanpa tahapan kerja yang jelas, fotografi, atau pembuatan miniatur/model skala.</li>
-            <li>Memasak atau membuat kue rumahan, kecantikan, dan kebugaran (<em>fitness</em>).</li>
-            <li>Gerakan yang sama diulang-ulang, atau rekaman yang hampir identik/salinan klip lain.</li>
-            <li>Melibatkan siapa pun di bawah usia 18 tahun, ketelanjangan, kekerasan, kata-kata kasar berat, iklan, atau rekam medis.</li>
-            <li>Rekaman lama (<em>old footage</em>), atau video yang pernah ditayangkan, dijual, maupun dilisensikan di tempat lain.</li>
+            <li><strong>Ada orang lain di dalam frame</strong> — hanya tangan worker sendiri yang boleh terlihat.</li>
+            <li><strong>Gerakan sama berulang-ulang</strong> — setiap video harus beda objek, pekerjaan, atau langkah dengan hasil yang terlihat jelas.</li>
+            <li><strong>Pekerjaan terlalu simpel / dibuat-buat (<em>staged</em>):</strong> meronce manik-manik (<em>threading beads</em>), hanya mengamplas (<em>only sanding</em>), pekerjaan rumah tangga (<em>household chores</em>), dan masak rumahan (<em>home cooking</em>).</li>
+            <li><strong>Tangan atau pekerjaan keluar dari frame</strong>, kamera miring, video gelap, atau blur.</li>
+            <li>Melibatkan siapa pun di bawah usia 18 tahun, ketelanjangan, kekerasan, iklan, atau rekam medis.</li>
+            <li>Rekaman lama (<em>old footage</em>) atau video yang sudah pernah di-upload / dijual di tempat lain.</li>
           </ul>
         </div>
       </div>
@@ -448,15 +482,26 @@
     </div>
   </div>
 
+  <script src="assets/video-meta-parser.js"></script>
   <script>
     (() => {
       const MAX_FILES = 5;
       const MAX_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
       const PARALLEL_PARTS = 3;
-      const MAX_PART_RETRIES = 3;
+      const MAX_PART_RETRIES = 4;
+      const LONG_VIDEO_THRESHOLD_SEC = 20 * 60; // 20 menit
 
       let categories = [];
-      let selectedFiles = []; // [{ file, durationSeconds, durationText }]
+      let knownWorkers = new Map(); // worker_id -> { worker_id, full_name }
+      let appConfig = {
+        active_batch: 'batch-02',
+        storage_target: 'local',
+        r2_configured: false,
+        r2_upload_mode: 'proxy',
+        r2_bucket: '',
+        chunk_size: 8 * 1024 * 1024,
+      };
+      let selectedFiles = []; // [{ file, durationSeconds, durationText, width, height, lowRes, isLong, duplicateInfo }]
       let activeAbortController = null;
       let activeSessions = [];
       let wakeLock = null;
@@ -464,6 +509,11 @@
       // DOM elements
       const form = document.getElementById('uploadForm');
       const alertBox = document.getElementById('alertBox');
+      const activeBatchBadgeText = document.getElementById('activeBatchBadgeText');
+      const workerIdInput = document.getElementById('workerIdInput');
+      const workerIdStatusBadge = document.getElementById('workerIdStatusBadge');
+      const workerIdSuggestions = document.getElementById('workerIdSuggestions');
+      const targetPathPreview = document.getElementById('targetPathPreview');
       const fullNameInput = document.getElementById('fullName');
       const recordLocationInput = document.getElementById('recordLocation');
       const cityInput = document.getElementById('cityInput');
@@ -608,6 +658,7 @@
               taskTriggerText.classList.remove('text-[#64748b]');
               taskTriggerText.classList.add('text-[#0f172a]', 'font-medium');
               closeTaskPanel();
+              updateTargetPathPreview();
             });
             taskListContainer.appendChild(btn);
           });
@@ -661,30 +712,147 @@
         if (e.key === 'Escape') closeTaskPanel();
       });
 
-      // ---- Video Selection & Auto Duration Detection ----
-      function readVideoDuration(file) {
-        return new Promise((resolve) => {
-          const video = document.createElement('video');
-          video.preload = 'metadata';
-          const objectUrl = URL.createObjectURL(file);
-          const timer = setTimeout(() => {
-            URL.revokeObjectURL(objectUrl);
-            resolve(0);
-          }, 4000);
+      // ---- Config, Worker ID & Path Preview ----
+      function normalizeWorkerIdClient(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        const m = val.match(/^([A-Za-z]+)[\s\-_]*(\d+)$/);
+        if (m) {
+          return `${m[1].toUpperCase()}-${String(parseInt(m[2], 10)).padStart(3, '0')}`;
+        }
+        return val.toUpperCase().slice(0, 64);
+      }
 
-          video.onloadedmetadata = () => {
-            clearTimeout(timer);
-            const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-            URL.revokeObjectURL(objectUrl);
-            resolve(dur);
-          };
-          video.onerror = () => {
-            clearTimeout(timer);
-            URL.revokeObjectURL(objectUrl);
-            resolve(0);
-          };
-          video.src = objectUrl;
-        });
+      function updateTargetPathPreview() {
+        const wid = normalizeWorkerIdClient(workerIdInput.value);
+        const task = selectedTaskInput.value.trim();
+        const sampleFile = selectedFiles[0]?.file?.name || 'IMG_0109.MOV';
+        if (wid && task) {
+          targetPathPreview.textContent = `Path R2: ${appConfig.active_batch}/${wid}/${task}/${sampleFile}`;
+          targetPathPreview.classList.remove('hidden');
+        } else {
+          targetPathPreview.classList.add('hidden');
+        }
+      }
+
+      function syncWorkerInfo(autoFillName = true) {
+        const normalized = normalizeWorkerIdClient(workerIdInput.value);
+        if (normalized && knownWorkers.has(normalized)) {
+          const w = knownWorkers.get(normalized);
+          workerIdStatusBadge.classList.remove('hidden');
+          if (autoFillName && w.full_name && !fullNameInput.value.trim()) {
+            fullNameInput.value = w.full_name;
+          }
+        } else {
+          workerIdStatusBadge.classList.add('hidden');
+        }
+        updateTargetPathPreview();
+      }
+
+      workerIdInput.addEventListener('input', () => syncWorkerInfo(false));
+      workerIdInput.addEventListener('blur', () => {
+        const normalized = normalizeWorkerIdClient(workerIdInput.value);
+        if (normalized) {
+          workerIdInput.value = normalized;
+        }
+        syncWorkerInfo(true);
+        recheckDuplicates();
+      });
+
+      async function loadAppConfig() {
+        try {
+          const res = await fetch('api.php?action=config');
+          if (res.ok) {
+            const data = await res.json();
+            appConfig = { ...appConfig, ...data };
+            activeBatchBadgeText.textContent = `Batch: ${appConfig.active_batch}`;
+            updateTargetPathPreview();
+          }
+        } catch (_) {}
+      }
+
+      async function loadPublicWorkers() {
+        try {
+          const res = await fetch('api.php?action=public_workers');
+          if (res.ok) {
+            const data = await res.json();
+            const list = Array.isArray(data.workers) ? data.workers : [];
+            knownWorkers.clear();
+            workerIdSuggestions.innerHTML = '';
+            list.forEach((w) => {
+              if (!w.worker_id) return;
+              knownWorkers.set(w.worker_id, w);
+              const opt = document.createElement('option');
+              opt.value = w.worker_id;
+              if (w.full_name) {
+                opt.label = `${w.worker_id} — ${w.full_name}`;
+              }
+              workerIdSuggestions.appendChild(opt);
+            });
+          }
+        } catch (_) {}
+
+        // Auto-fill Worker ID from URL (?id=KK-021)
+        const params = new URLSearchParams(window.location.search);
+        const qId = params.get('id') || params.get('worker_id') || '';
+        if (qId.trim()) {
+          workerIdInput.value = normalizeWorkerIdClient(qId);
+          syncWorkerInfo(true);
+        }
+      }
+
+      // ---- Video Selection, Deep Metadata Inspection (MP4/MOV) & Duplicate Check ----
+      async function inspectVideoFile(file) {
+        if (window.VideoMetaParser && typeof window.VideoMetaParser.inspect === 'function') {
+          return window.VideoMetaParser.inspect(file);
+        }
+        return {
+          width: 0,
+          height: 0,
+          durationSeconds: 0,
+          fps: 0,
+          fpsOk: true,
+          hasAudio: null,
+          isHdr: false,
+          hdrFormat: '',
+          videoCodec: '',
+          container: '',
+          cameraModelHint: '',
+          lowRes: false,
+          metadataParsed: false,
+          sessionStartLocal: '',
+          utcOffset: '+08:00',
+          recordedAtIso: '',
+          recordedAtSource: 'file_last_modified',
+        };
+      }
+
+      async function checkDuplicateFile(file) {
+        try {
+          const res = await fetch('api.php?action=check_duplicate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              worker_id: normalizeWorkerIdClient(workerIdInput.value),
+              task_name: selectedTaskInput.value.trim(),
+              filename: file.name,
+              total_bytes: file.size,
+            }),
+          });
+          if (!res.ok) return null;
+          const data = await res.json();
+          return data.duplicate ? (data.existing || { original_filename: file.name }) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function recheckDuplicates() {
+        if (selectedFiles.length === 0) return;
+        await Promise.all(selectedFiles.map(async (item) => {
+          item.duplicateInfo = await checkDuplicateFile(item.file);
+        }));
+        renderSelectedFiles();
       }
 
       async function handleFiles(fileList) {
@@ -701,16 +869,45 @@
             showAlert(`File "${f.name}" melebihi batas 10 GB atau kosong.`);
             continue;
           }
-          const durSec = await readVideoDuration(f);
+          const alreadyPicked = selectedFiles.some(
+            (it) => it.file.name === f.name && it.file.size === f.size && it.file.lastModified === f.lastModified
+          );
+          if (alreadyPicked) continue;
+
+          const meta = await inspectVideoFile(f);
+          const isTooShort = meta.durationSeconds > 0 && meta.durationSeconds < 60;
+          const isLong = meta.durationSeconds > LONG_VIDEO_THRESHOLD_SEC;
+          const duplicateInfo = await checkDuplicateFile(f);
+
+          if (meta.cameraModelHint && !deviceModelInput.value.trim()) {
+            deviceModelInput.value = meta.cameraModelHint;
+          }
+
           selectedFiles.push({
             file: f,
-            durationSeconds: durSec,
-            durationText: durSec > 0 ? formatDuration(durSec) : '',
+            durationSeconds: meta.durationSeconds,
+            durationText: meta.durationSeconds > 0 ? formatDuration(meta.durationSeconds) : '',
+            width: meta.width,
+            height: meta.height,
+            fps: meta.fps,
+            fpsOk: meta.fpsOk,
+            hasAudio: meta.hasAudio,
+            isHdr: meta.isHdr,
+            hdrFormat: meta.hdrFormat,
+            videoCodec: meta.videoCodec,
+            sessionStartLocal: meta.sessionStartLocal,
+            utcOffset: meta.utcOffset,
+            recordedAtSource: meta.recordedAtSource,
+            lowRes: meta.lowRes,
+            isTooShort,
+            isLong,
+            duplicateInfo,
           });
         }
 
         renderSelectedFiles();
         syncTotalDuration();
+        updateTargetPathPreview();
         videoInput.value = '';
       }
 
@@ -738,12 +935,61 @@
 
         selectedFiles.forEach((item, idx) => {
           const row = document.createElement('div');
-          row.className = 'flex items-center justify-between gap-2 bg-[#f8fafc] border border-[#e2e8f0] rounded-[8px] px-3 py-2 text-[12px]';
+          const noAudio = item.hasAudio === false;
+          const badFps = item.fps > 0 && !item.fpsOk;
+          const hasError = item.lowRes || item.isHdr || noAudio || badFps || item.isTooShort || Boolean(item.duplicateInfo);
+          row.className = 'flex items-start justify-between gap-2 rounded-[8px] px-3 py-2 text-[12px] border ' + (
+            hasError ? 'bg-red-50/70 border-red-200' : 'bg-[#f8fafc] border-[#e2e8f0]'
+          );
           const durLabel = item.durationText ? ` • ${item.durationText}` : '';
+          const resLabel = (item.width > 0 && item.height > 0) ? ` • ${item.width}×${item.height}` : '';
+          const recTimeLabel = item.sessionStartLocal
+            ? `Direkam: ${item.sessionStartLocal.replace('T', ' ')} (${item.utcOffset || '+08:00'})`
+            : '';
+
+          const badges = [];
+          if (item.lowRes) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">Resolusi &lt; 1080p</span>');
+          } else if (item.width > 0 && item.height > 0) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">1080p+ OK</span>');
+          }
+          if (item.fps > 0) {
+            const fpsStr = Number.isInteger(item.fps) ? String(item.fps) : item.fps.toFixed(2).replace(/\.00$/, '');
+            if (badFps) {
+              badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">${escapeHtml(fpsStr)} fps (Wajib 30 fps)</span>`);
+            } else if (item.fps >= 57.0) {
+              badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">${escapeHtml(fpsStr)} fps (Disarankan 30 fps)</span>`);
+            } else {
+              badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">${escapeHtml(fpsStr)} fps OK</span>`);
+            }
+          }
+          if (item.isHdr) {
+            badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">${escapeHtml(item.hdrFormat || 'HDR')} (Ditolak)</span>`);
+          } else if (item.videoCodec) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">SDR OK</span>');
+          }
+          if (item.hasAudio === true) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">Audio OK</span>');
+          } else if (noAudio) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">Tanpa Suara</span>');
+          }
+          if (item.isTooShort) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">&lt; 1 menit (Min 1 menit)</span>');
+          }
+          if (item.isLong) {
+            badges.push('<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">&gt; 20 menit (Ideal 1–20m)</span>');
+          }
+          if (item.duplicateInfo) {
+            const prevBatch = item.duplicateInfo.batch ? ` (${escapeHtml(item.duplicateInfo.batch)})` : '';
+            badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">Sudah pernah di-upload${prevBatch}</span>`);
+          }
+
           row.innerHTML = `
             <div class="min-w-0 flex-1">
               <p class="font-medium text-[#0f172a] truncate">${escapeHtml(item.file.name)}</p>
-              <p class="text-[11px] text-[#64748b]">${formatBytes(item.file.size)}${durLabel}</p>
+              <p class="text-[11px] text-[#64748b]">${formatBytes(item.file.size)}${durLabel}${resLabel}</p>
+              ${recTimeLabel ? `<p class="text-[10px] text-[#64748b] mt-0.5">${escapeHtml(recTimeLabel)}</p>` : ''}
+              ${badges.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1">${badges.join('')}</div>` : ''}
             </div>
             <button type="button" class="text-[#94a3b8] hover:text-red-500 p-1 shrink-0" aria-label="Hapus file">
               ✕
@@ -753,6 +999,7 @@
             selectedFiles.splice(idx, 1);
             renderSelectedFiles();
             syncTotalDuration();
+            updateTargetPathPreview();
           });
           selectedFilesList.appendChild(row);
         });
@@ -778,9 +1025,9 @@
         } catch (_) {}
       }
 
-      // ---- Google Drive Resumable Upload Engine (1-10 GB + True Resume) ----
+      // ---- Resumable Upload Engine (R2 Multipart + Google Drive Resumable + Local) ----
       function resumeStorageKey(file) {
-        return `fasttrack_resume_v1_${file.name}_${file.size}_${file.lastModified}`;
+        return `fasttrack_resume_v2_${file.name}_${file.size}_${file.lastModified}`;
       }
 
       function loadSavedResume(file) {
@@ -788,7 +1035,8 @@
           const raw = localStorage.getItem(resumeStorageKey(file));
           if (!raw) return null;
           const parsed = JSON.parse(raw);
-          if (!parsed || !parsed.resumableUri || !parsed.sessionId) return null;
+          if (!parsed || !parsed.sessionId || !parsed.driver) return null;
+          if (parsed.driver === 'gdrive_resumable' && !parsed.resumableUri) return null;
           if (Date.now() - (parsed.savedAt || 0) > 20 * 3600 * 1000) {
             localStorage.removeItem(resumeStorageKey(file));
             return null;
@@ -901,31 +1149,156 @@
         throw lastErr;
       }
 
-      async function uploadLocalChunkWithRetry(sessionId, partNumber, blob, signal) {
+      async function uploadChunkViaApiWithRetry(sessionId, partNumber, blob, signal, onChunkProgress) {
         let lastErr = null;
         for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
           try {
-            const fd = new FormData();
-            fd.append('upload_session_id', sessionId);
-            fd.append('part_number', String(partNumber));
-            fd.append('chunk', blob, `part_${partNumber}.part`);
-            const res = await fetch('api.php?action=upload_part', {
-              method: 'POST',
-              body: fd,
-              signal,
+            const data = await new Promise((resolve, reject) => {
+              const fd = new FormData();
+              fd.append('upload_session_id', sessionId);
+              fd.append('part_number', String(partNumber));
+              fd.append('chunk', blob, `part_${partNumber}.part`);
+
+              const xhr = new XMLHttpRequest();
+              xhr.open('POST', 'api.php?action=upload_part', true);
+              xhr.timeout = 10 * 60 * 1000;
+
+              const onAbort = () => xhr.abort();
+              signal.addEventListener('abort', onAbort, { once: true });
+
+              xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable && typeof onChunkProgress === 'function') {
+                  onChunkProgress(Math.min(ev.loaded, blob.size));
+                }
+              };
+
+              xhr.onload = () => {
+                signal.removeEventListener('abort', onAbort);
+                let parsed = {};
+                try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  resolve(parsed);
+                  return;
+                }
+                reject(new Error(parsed.error || `HTTP ${xhr.status}`));
+              };
+
+              xhr.onerror = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('Network error'));
+              };
+
+              xhr.ontimeout = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('Chunk upload timeout'));
+              };
+
+              xhr.onabort = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new DOMException('Aborted', 'AbortError'));
+              };
+
+              xhr.send(fd);
             });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            return true;
+            return data;
           } catch (err) {
             if (err.name === 'AbortError') throw err;
             lastErr = err;
             if (attempt < MAX_PART_RETRIES) {
-              await new Promise((r) => setTimeout(r, 1000 * attempt));
+              await new Promise((r) => setTimeout(r, 1200 * attempt));
             }
           }
         }
         throw lastErr;
+      }
+
+      async function uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProgress) {
+        let lastErr = null;
+        for (let attempt = 1; attempt <= MAX_PART_RETRIES; attempt++) {
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          try {
+            const presignRes = await fetch('api.php?action=r2_presign_part', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal,
+              body: JSON.stringify({
+                upload_session_id: sessionId,
+                part_number: partNumber,
+              }),
+            });
+            const presignData = await presignRes.json();
+            if (!presignRes.ok || !presignData.url) {
+              throw new Error(presignData.error || 'Gagal mendapatkan presigned URL R2.');
+            }
+
+            const etag = await new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open('PUT', presignData.url, true);
+              xhr.timeout = 10 * 60 * 1000;
+
+              const onAbort = () => xhr.abort();
+              signal.addEventListener('abort', onAbort, { once: true });
+
+              xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable && typeof onChunkProgress === 'function') {
+                  onChunkProgress(Math.min(ev.loaded, blob.size));
+                }
+              };
+
+              xhr.onload = () => {
+                signal.removeEventListener('abort', onAbort);
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  const tag = (xhr.getResponseHeader('ETag') || xhr.getResponseHeader('etag') || '').trim();
+                  if (!tag) {
+                    reject(new Error('Bucket R2 tidak meng-expose header ETag (cek CORS atau gunakan mode proxy).'));
+                    return;
+                  }
+                  resolve(tag);
+                  return;
+                }
+                reject(new Error(`R2 PUT HTTP ${xhr.status}`));
+              };
+
+              xhr.onerror = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('R2 direct upload error (cek koneksi atau CORS bucket).'));
+              };
+
+              xhr.ontimeout = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new Error('R2 chunk timeout'));
+              };
+
+              xhr.onabort = () => {
+                signal.removeEventListener('abort', onAbort);
+                reject(new DOMException('Aborted', 'AbortError'));
+              };
+
+              xhr.send(blob);
+            });
+
+            return { part_number: partNumber, etag };
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            lastErr = err;
+            if (attempt < MAX_PART_RETRIES) {
+              await new Promise((r) => setTimeout(r, 1200 * attempt));
+            }
+          }
+        }
+        throw lastErr;
+      }
+
+      async function queryR2ResumeParts(sessionId, signal) {
+        const res = await fetch(`api.php?action=r2_session_status&upload_session_id=${encodeURIComponent(sessionId)}`, {
+          method: 'GET',
+          signal,
+        });
+        if (!res.ok) {
+          return { expired: true, parts: [] };
+        }
+        return res.json();
       }
 
       async function uploadOneFile(item, fileIndex, totalFiles, meta, onProgress, signal) {
@@ -933,6 +1306,7 @@
         let sessionData = loadSavedResume(file);
         let offset = 0;
         let alreadyCompletedFile = null;
+        let uploadedR2Parts = new Map(); // partNumber -> etag
 
         if (sessionData && sessionData.driver === 'gdrive_resumable') {
           try {
@@ -950,7 +1324,32 @@
             }
           } catch (err) {
             if (err.name === 'AbortError') throw err;
-            // If status check fails due to network, keep saved session for next retry
+            throw err;
+          }
+        } else if (sessionData && (sessionData.driver === 'r2_proxy' || sessionData.driver === 'r2_direct')) {
+          try {
+            const status = await queryR2ResumeParts(sessionData.sessionId, signal);
+            if (status.expired) {
+              clearResumeState(file);
+              sessionData = null;
+            } else {
+              const savedParts = Array.isArray(status.parts) ? status.parts : [];
+              savedParts.forEach((p) => {
+                if (p.part_number && p.etag) {
+                  uploadedR2Parts.set(Number(p.part_number), String(p.etag));
+                }
+              });
+              // Merge any locally cached ETags (useful for r2_direct)
+              if (Array.isArray(sessionData.parts)) {
+                sessionData.parts.forEach((p) => {
+                  if (p.part_number && p.etag && !uploadedR2Parts.has(Number(p.part_number))) {
+                    uploadedR2Parts.set(Number(p.part_number), String(p.etag));
+                  }
+                });
+              }
+            }
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
             throw err;
           }
         }
@@ -958,16 +1357,20 @@
         if (!sessionData) {
           const recDate = file.lastModified ? new Date(file.lastModified) : new Date();
           const pad2 = (n) => String(n).padStart(2, '0');
-          const sessionStartLocal = `${recDate.getFullYear()}-${pad2(recDate.getMonth() + 1)}-${pad2(recDate.getDate())}T${pad2(recDate.getHours())}:${pad2(recDate.getMinutes())}:${pad2(recDate.getSeconds())}`;
+          const fallbackLocal = `${recDate.getFullYear()}-${pad2(recDate.getMonth() + 1)}-${pad2(recDate.getDate())}T${pad2(recDate.getHours())}:${pad2(recDate.getMinutes())}:${pad2(recDate.getSeconds())}`;
           const tzMin = -recDate.getTimezoneOffset();
           const tzSign = tzMin >= 0 ? '+' : '-';
-          const utcOffset = `${tzSign}${pad2(Math.floor(Math.abs(tzMin) / 60))}:${pad2(Math.abs(tzMin) % 60)}`;
+          const fallbackOffset = `${tzSign}${pad2(Math.floor(Math.abs(tzMin) / 60))}:${pad2(Math.abs(tzMin) % 60)}`;
+
+          const sessionStartLocal = item.sessionStartLocal || fallbackLocal;
+          const utcOffset = item.utcOffset || fallbackOffset;
 
           const initRes = await fetch('api.php?action=init', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal,
             body: JSON.stringify({
+              worker_id: meta.workerId,
               full_name: meta.fullName,
               record_location: meta.recordLocation,
               city: meta.city,
@@ -975,9 +1378,17 @@
               working_business: meta.workingBusiness,
               utc_offset: utcOffset,
               session_start_local: sessionStartLocal,
+              recorded_at_source: item.recordedAtSource || 'file_last_modified',
               task_name: meta.taskName,
               duration_seconds: item.durationSeconds || meta.fallbackSeconds,
               duration_text: item.durationText || meta.durationText,
+              video_width: item.width || 0,
+              video_height: item.height || 0,
+              video_fps: item.fps || 0,
+              has_audio: item.hasAudio,
+              is_hdr: Boolean(item.isHdr),
+              hdr_format: item.hdrFormat || '',
+              video_codec: item.videoCodec || '',
               filename: file.name,
               content_type: file.type || 'video/mp4',
               total_bytes: file.size,
@@ -994,8 +1405,15 @@
             resumableUri: initData.resumable_uri || '',
             chunkSize: initData.chunk_size,
             totalParts: initData.total_parts,
+            batch: initData.batch || appConfig.active_batch,
+            r2ObjectKey: initData.r2_object_key || '',
+            parts: [],
           };
-          if (sessionData.driver === 'gdrive_resumable') {
+          if (
+            sessionData.driver === 'gdrive_resumable' ||
+            sessionData.driver === 'r2_proxy' ||
+            sessionData.driver === 'r2_direct'
+          ) {
             saveResumeState(file, sessionData);
           }
         }
@@ -1007,10 +1425,66 @@
         const totalParts = sessionData.totalParts;
         let driveFileId = alreadyCompletedFile?.id || '';
         let driveWebViewLink = alreadyCompletedFile?.webViewLink || '';
+        let completedR2PartsPayload = [];
 
-        if (sessionData.driver === 'gdrive_resumable') {
-          // Adaptive chunk size (multiples of 256 KB): starts at 8 MB, scales up to 32 MB / 64 MB on fast links
-          let adaptiveChunkSize = chunkSize; // 8 MB initial
+        if (sessionData.driver === 'r2_proxy' || sessionData.driver === 'r2_direct') {
+          const partBytesDone = new Array(totalParts).fill(0);
+          for (let idx = 0; idx < totalParts; idx++) {
+            const partNumber = idx + 1;
+            if (uploadedR2Parts.has(partNumber)) {
+              const start = idx * chunkSize;
+              const end = Math.min(start + chunkSize, file.size);
+              partBytesDone[idx] = end - start;
+            }
+          }
+          onProgress(partBytesDone.reduce((a, b) => a + b, 0));
+
+          const pendingIndices = [];
+          for (let idx = 0; idx < totalParts; idx++) {
+            if (!uploadedR2Parts.has(idx + 1)) {
+              pendingIndices.push(idx);
+            }
+          }
+
+          let cursor = 0;
+          async function r2Worker() {
+            while (cursor < pendingIndices.length) {
+              const idx = pendingIndices[cursor++];
+              const partNumber = idx + 1;
+              const start = idx * chunkSize;
+              const end = Math.min(start + chunkSize, file.size);
+              const blob = file.slice(start, end);
+
+              const onChunkProg = (loaded) => {
+                partBytesDone[idx] = loaded;
+                onProgress(partBytesDone.reduce((a, b) => a + b, 0));
+              };
+
+              const res = sessionData.driver === 'r2_direct'
+                ? await uploadR2DirectPartWithRetry(sessionId, partNumber, blob, signal, onChunkProg)
+                : await uploadChunkViaApiWithRetry(sessionId, partNumber, blob, signal, onChunkProg);
+
+              if (res && res.etag) {
+                uploadedR2Parts.set(partNumber, String(res.etag));
+                sessionData.parts = Array.from(uploadedR2Parts.entries()).map(([pNum, etag]) => ({
+                  part_number: pNum,
+                  etag,
+                }));
+                saveResumeState(file, sessionData);
+              }
+              partBytesDone[idx] = end - start;
+              onProgress(partBytesDone.reduce((a, b) => a + b, 0));
+            }
+          }
+
+          const workerCount = Math.min(PARALLEL_PARTS, Math.max(1, pendingIndices.length));
+          await Promise.all(Array.from({ length: workerCount }, () => r2Worker()));
+
+          completedR2PartsPayload = Array.from(uploadedR2Parts.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([pNum, etag]) => ({ part_number: pNum, etag }));
+        } else if (sessionData.driver === 'gdrive_resumable') {
+          let adaptiveChunkSize = chunkSize;
           while (offset < file.size) {
             const end = Math.min(offset + adaptiveChunkSize, file.size);
             const blob = file.slice(offset, end);
@@ -1029,13 +1503,12 @@
             const chunkElapsedSec = Math.max(0.1, (Date.now() - chunkStartedAt) / 1000);
             const chunkSpeedMBps = (end - offset) / chunkElapsedSec / (1024 * 1024);
 
-            // Scale chunk size dynamically based on real-time internet speed
             if (chunkSpeedMBps >= 3.0) {
-              adaptiveChunkSize = 64 * 1024 * 1024; // 64 MB (fewest HTTP roundtrips)
+              adaptiveChunkSize = 64 * 1024 * 1024;
             } else if (chunkSpeedMBps >= 1.0) {
-              adaptiveChunkSize = 32 * 1024 * 1024; // 32 MB
+              adaptiveChunkSize = 32 * 1024 * 1024;
             } else {
-              adaptiveChunkSize = 8 * 1024 * 1024;  // 8 MB (safe on slow links)
+              adaptiveChunkSize = 8 * 1024 * 1024;
             }
 
             offset = end;
@@ -1056,7 +1529,10 @@
               const start = idx * chunkSize;
               const end = Math.min(start + chunkSize, file.size);
               const blob = file.slice(start, end);
-              await uploadLocalChunkWithRetry(sessionId, partNumber, blob, signal);
+              await uploadChunkViaApiWithRetry(sessionId, partNumber, blob, signal, (loaded) => {
+                partBytesDone[idx] = loaded;
+                onProgress(partBytesDone.reduce((a, b) => a + b, 0));
+              });
               partBytesDone[idx] = end - start;
               onProgress(partBytesDone.reduce((a, b) => a + b, 0));
             }
@@ -1073,6 +1549,7 @@
             upload_session_id: sessionId,
             drive_file_id: driveFileId,
             drive_web_view_link: driveWebViewLink,
+            parts: completedR2PartsPayload,
           }),
         });
         const completeData = await completeRes.json();
@@ -1088,6 +1565,10 @@
         e.preventDefault();
         hideAlert();
 
+        const workerId = normalizeWorkerIdClient(workerIdInput.value);
+        if (workerId) {
+          workerIdInput.value = workerId;
+        }
         const fullName = fullNameInput.value.trim();
         const recordLocation = recordLocationInput.value.trim();
         const city = cityInput.value.trim();
@@ -1097,6 +1578,16 @@
         const durationText = durationTextInput.value.trim();
         const fallbackSeconds = parseInt(durationSecondsInput.value || '0', 10) || 0;
 
+        if (!workerId) {
+          showAlert('Worker ID wajib diisi (contoh: KK-021).');
+          workerIdInput.focus();
+          return;
+        }
+        if (!/^[A-Z0-9][A-Z0-9\-_]{0,63}$/.test(workerId)) {
+          showAlert('Format Worker ID tidak valid (contoh: KK-021).');
+          workerIdInput.focus();
+          return;
+        }
         if (!fullName) {
           showAlert('Nama lengkap wajib diisi.');
           fullNameInput.focus();
@@ -1124,6 +1615,36 @@
         }
         if (selectedFiles.length === 0) {
           showAlert('Silakan pilih minimal 1 file video.');
+          return;
+        }
+        const lowResFile = selectedFiles.find((it) => it.lowRes);
+        if (lowResFile) {
+          showAlert(`Video "${lowResFile.file.name}" resolusinya di bawah 1080p (${lowResFile.width}×${lowResFile.height}). Hapus dan pilih video asli minimal 1080p.`);
+          return;
+        }
+        const hdrFile = selectedFiles.find((it) => it.isHdr);
+        if (hdrFile) {
+          showAlert(`Video "${hdrFile.file.name}" terdeteksi ${hdrFile.hdrFormat || 'HDR'}. Matikan HDR di kamera HP dan rekam ulang dalam mode SDR.`);
+          return;
+        }
+        const mutedFile = selectedFiles.find((it) => it.hasAudio === false);
+        if (mutedFile) {
+          showAlert(`Video "${mutedFile.file.name}" tidak memiliki track suara (audio). Video wajib bersuara.`);
+          return;
+        }
+        const badFpsFile = selectedFiles.find((it) => it.fps > 0 && !it.fpsOk);
+        if (badFpsFile) {
+          showAlert(`Video "${badFpsFile.file.name}" memiliki frame rate ${badFpsFile.fps} fps. Video wajib direkam di 30 fps (atau 60 fps untuk rekaman lama).`);
+          return;
+        }
+        const shortFile = selectedFiles.find((it) => it.isTooShort);
+        if (shortFile) {
+          showAlert(`Video "${shortFile.file.name}" berdurasi kurang dari 1 menit (${shortFile.durationText}). Durasi minimal 1 menit (ideal 1–20 menit).`);
+          return;
+        }
+        const dupFile = selectedFiles.find((it) => it.duplicateInfo);
+        if (dupFile) {
+          showAlert(`Video "${dupFile.file.name}" sudah pernah di-upload sebelumnya. Hapus file duplikat tersebut sebelum melanjutkan.`);
           return;
         }
         if (!durationText) {
@@ -1174,7 +1695,7 @@
               selectedFiles[i],
               i,
               selectedFiles.length,
-              { fullName, recordLocation, city, deviceModel, workingBusiness, taskName, durationText, fallbackSeconds },
+              { workerId, fullName, recordLocation, city, deviceModel, workingBusiness, taskName, durationText, fallbackSeconds },
               (bytesDone) => {
                 perFileUploaded[i] = bytesDone;
                 updateGlobalProgress(i);
@@ -1185,15 +1706,19 @@
           }
 
           // Success!
+          const batchLabel = results[0]?.batch || appConfig.active_batch;
+          const r2KeyPreview = results[0]?.r2_key || '';
           form.classList.add('hidden');
           successView.classList.remove('hidden');
           successView.classList.add('flex');
           successSummary.innerHTML = `
+            <p><span class="text-[#64748b]">Batch:</span> <strong>${escapeHtml(batchLabel)}</strong></p>
+            <p><span class="text-[#64748b]">Worker ID:</span> <strong>${escapeHtml(workerId)}</strong></p>
             <p><span class="text-[#64748b]">Nama:</span> <strong>${escapeHtml(fullName)}</strong></p>
             <p><span class="text-[#64748b]">Aktivitas:</span> <strong>${escapeHtml(taskName)}</strong></p>
             <p><span class="text-[#64748b]">Lokasi:</span> <strong>${escapeHtml(recordLocation)}</strong></p>
-            <p><span class="text-[#64748b]">Total Video:</span> <strong>${results.length} file</strong></p>
-            <p><span class="text-[#64748b]">Total Ukuran:</span> <strong>${formatBytes(totalAllBytes)}</strong></p>
+            <p><span class="text-[#64748b]">Total Video:</span> <strong>${results.length} file</strong> (${formatBytes(totalAllBytes)})</p>
+            ${r2KeyPreview ? `<p class="text-[11px] font-mono text-[#0369a1] break-all pt-1 border-t border-[#e2e8f0]">R2: ${escapeHtml(r2KeyPreview)}</p>` : ''}
           `;
         } catch (err) {
           if (err.name === 'AbortError') {
@@ -1232,6 +1757,7 @@
         selectedFiles = [];
         renderSelectedFiles();
         syncTotalDuration();
+        updateTargetPathPreview();
         progressBar.style.width = '0%';
         progressSection.classList.add('hidden');
         successView.classList.add('hidden');
@@ -1240,6 +1766,8 @@
         hideAlert();
       });
 
+      loadAppConfig();
+      loadPublicWorkers();
       loadTasks();
     })();
   </script>

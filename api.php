@@ -5,19 +5,22 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib/Env.php';
 require_once __DIR__ . '/lib/TasksCatalog.php';
 require_once __DIR__ . '/lib/GoogleDriveService.php';
+require_once __DIR__ . '/lib/CloudflareR2Service.php';
 
 Env::load(__DIR__ . '/.env');
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 
-const DEFAULT_CHUNK_SIZE = 8388608; // 8 MB (32 * 256 KB — optimal for 1-10 GB Google Drive resumable uploads)
+const DEFAULT_CHUNK_SIZE = 8388608; // 8 MB (optimal for R2 S3 multipart & Google Drive resumable)
 const DATA_DIR = __DIR__ . '/data';
 const SESSIONS_DIR = DATA_DIR . '/sessions';
 const SUBMISSIONS_FILE = DATA_DIR . '/submissions.jsonl';
 const WORKERS_FILE = DATA_DIR . '/workers.json';
+const SETTINGS_FILE = DATA_DIR . '/settings.json';
 const SIGNED_PDFS_DIR = DATA_DIR . '/signed_pdfs';
 const LOCAL_STORAGE_DIR = __DIR__ . '/storage';
+const FALLBACK_DEFAULT_BATCH = 'batch-02';
 
 function jsonResponse(array $data, int $status = 200): never
 {
@@ -238,6 +241,194 @@ function createDriveClient(): GoogleDriveService
     );
 }
 
+function createR2Client(): CloudflareR2Service
+{
+    return new CloudflareR2Service(
+        Env::get('R2_ENDPOINT'),
+        Env::get('R2_BUCKET'),
+        Env::get('R2_ACCESS_KEY_ID'),
+        Env::get('R2_SECRET_ACCESS_KEY'),
+        Env::get('R2_REGION', 'auto'),
+    );
+}
+
+function sanitizeBatchName(string $batch): string
+{
+    $clean = trim($batch);
+    $clean = preg_replace('/[^A-Za-z0-9._\-]+/', '-', $clean) ?? '';
+    $clean = trim($clean, '.-_');
+    if ($clean === '') {
+        return FALLBACK_DEFAULT_BATCH;
+    }
+    return substr($clean, 0, 64);
+}
+
+function sanitizeOriginalFilename(string $filename, string $fallbackExt = 'mp4'): string
+{
+    $base = basename(str_replace('\\', '/', trim($filename)));
+    $base = preg_replace('/[\x00-\x1F\x7F\/\\\\]+/', '', $base) ?? '';
+    $base = trim($base, ". \t\n\r\0\x0B");
+    if ($base === '' || $base === '.' || $base === '..') {
+        return 'video_' . gmdate('Ymd_His') . '.' . $fallbackExt;
+    }
+    if (mb_strlen($base) > 180) {
+        $ext = pathinfo($base, PATHINFO_EXTENSION);
+        $nameOnly = pathinfo($base, PATHINFO_FILENAME);
+        $base = mb_substr($nameOnly, 0, 165) . ($ext !== '' ? '.' . $ext : '.' . $fallbackExt);
+    }
+    return $base;
+}
+
+/**
+ * @return array{active_batch: string, r2_upload_mode: string, updated_at: string}
+ */
+function loadSettings(): array
+{
+    $envBatch = sanitizeBatchName(Env::get('R2_DEFAULT_BATCH', FALLBACK_DEFAULT_BATCH));
+    $envMode = strtolower(trim(Env::get('R2_UPLOAD_MODE', 'proxy')));
+    if (!in_array($envMode, ['proxy', 'direct'], true)) {
+        $envMode = 'proxy';
+    }
+
+    $defaults = [
+        'active_batch' => $envBatch,
+        'r2_upload_mode' => $envMode,
+        'updated_at' => '',
+    ];
+
+    if (!is_file(SETTINGS_FILE)) {
+        return $defaults;
+    }
+
+    $raw = file_get_contents(SETTINGS_FILE);
+    if ($raw === false || trim($raw) === '') {
+        return $defaults;
+    }
+
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return $defaults;
+    }
+
+    $batch = isset($decoded['active_batch']) && trim((string) $decoded['active_batch']) !== ''
+        ? sanitizeBatchName((string) $decoded['active_batch'])
+        : $defaults['active_batch'];
+
+    $mode = strtolower(trim((string) ($decoded['r2_upload_mode'] ?? $defaults['r2_upload_mode'])));
+    if (!in_array($mode, ['proxy', 'direct'], true)) {
+        $mode = $defaults['r2_upload_mode'];
+    }
+
+    return [
+        'active_batch' => $batch,
+        'r2_upload_mode' => $mode,
+        'updated_at' => (string) ($decoded['updated_at'] ?? ''),
+    ];
+}
+
+/**
+ * @param array{active_batch: string, r2_upload_mode: string, updated_at?: string} $settings
+ */
+function saveSettings(array $settings): void
+{
+    ensureDir(DATA_DIR);
+    $payload = [
+        'active_batch' => sanitizeBatchName($settings['active_batch']),
+        'r2_upload_mode' => in_array($settings['r2_upload_mode'], ['proxy', 'direct'], true)
+            ? $settings['r2_upload_mode']
+            : 'proxy',
+        'updated_at' => gmdate('c'),
+    ];
+    file_put_contents(
+        SETTINGS_FILE,
+        json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        LOCK_EX
+    );
+}
+
+/**
+ * Safely read-modify-write a session JSON file under an exclusive file lock
+ * so parallel upload_part requests never clobber each other's ETags.
+ *
+ * @param callable(array<string, mixed>): array<string, mixed> $mutator
+ * @return array<string, mixed>
+ */
+function updateSessionFileLocked(string $sessionFile, callable $mutator): array
+{
+    $fp = fopen($sessionFile, 'c+b');
+    if ($fp === false) {
+        throw new RuntimeException('Cannot open session file for update.');
+    }
+    try {
+        if (!flock($fp, LOCK_EX)) {
+            throw new RuntimeException('Cannot lock session file.');
+        }
+        rewind($fp);
+        $raw = stream_get_contents($fp);
+        $session = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
+        if (!is_array($session)) {
+            throw new RuntimeException('Corrupted session state.');
+        }
+        $updated = $mutator($session);
+        rewind($fp);
+        ftruncate($fp, 0);
+        fwrite($fp, json_encode($updated, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        fflush($fp);
+        flock($fp, LOCK_UN);
+        return $updated;
+    } finally {
+        fclose($fp);
+    }
+}
+
+/**
+ * Check if a file with the same worker/filename/size was already submitted.
+ *
+ * @return array<string, mixed>|null
+ */
+function findDuplicateSubmission(
+    string $workerId,
+    string $originalFilename,
+    int $totalBytes,
+    string $taskName = ''
+): ?array {
+    if (!is_file(SUBMISSIONS_FILE) || $originalFilename === '' || $totalBytes <= 0) {
+        return null;
+    }
+    $normWorker = normalizeWorkerId($workerId);
+    $normFile = strtolower(basename(str_replace('\\', '/', $originalFilename)));
+
+    $lines = file(SUBMISSIONS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+    foreach (array_reverse($lines) as $line) {
+        $row = json_decode($line, true);
+        if (!is_array($row)) {
+            continue;
+        }
+        $rowFile = strtolower(basename(str_replace('\\', '/', (string) ($row['original_filename'] ?? ''))));
+        $rowBytes = (int) ($row['total_bytes'] ?? 0);
+        if ($rowFile !== $normFile || $rowBytes !== $totalBytes) {
+            continue;
+        }
+        $rowWorker = normalizeWorkerId((string) ($row['custom_id'] ?? $row['worker_id'] ?? ''));
+        if ($normWorker !== '' && $rowWorker !== '' && $rowWorker !== $normWorker) {
+            continue;
+        }
+        if ($taskName !== '' && !empty($row['task_name']) && strcasecmp((string) $row['task_name'], $taskName) !== 0 && $normWorker === '') {
+            continue;
+        }
+        return [
+            'id' => $row['id'] ?? '',
+            'created_at' => $row['created_at'] ?? '',
+            'batch' => $row['batch'] ?? '',
+            'worker_id' => $rowWorker,
+            'task_name' => $row['task_name'] ?? '',
+            'original_filename' => $row['original_filename'] ?? '',
+            'r2_key' => $row['r2_key'] ?? '',
+        ];
+    }
+    return null;
+}
+
 function detectBrowserOrigin(): string
 {
     $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
@@ -283,8 +474,193 @@ try {
         ]);
     }
 
+    if ($action === 'config' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        $settings = loadSettings();
+        $r2 = createR2Client();
+        $drive = createDriveClient();
+        $storageTarget = $r2->isConfigured()
+            ? 'r2'
+            : ($drive->isConfigured() ? 'gdrive' : 'local');
+
+        jsonResponse([
+            'active_batch' => $settings['active_batch'],
+            'storage_target' => $storageTarget,
+            'r2_configured' => $r2->isConfigured(),
+            'r2_upload_mode' => $settings['r2_upload_mode'],
+            'r2_bucket' => $r2->isConfigured() ? $r2->getBucket() : '',
+            'chunk_size' => DEFAULT_CHUNK_SIZE,
+        ]);
+    }
+
+    if ($action === 'settings' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        requireAdminPin(true);
+        $settings = loadSettings();
+        $r2 = createR2Client();
+        $drive = createDriveClient();
+
+        jsonResponse([
+            'active_batch' => $settings['active_batch'],
+            'r2_upload_mode' => $settings['r2_upload_mode'],
+            'updated_at' => $settings['updated_at'],
+            'r2_configured' => $r2->isConfigured(),
+            'r2_bucket' => $r2->getBucket(),
+            'r2_endpoint' => $r2->getEndpoint(),
+            'gdrive_configured' => $drive->isConfigured(),
+            'storage_target' => $r2->isConfigured()
+                ? 'r2'
+                : ($drive->isConfigured() ? 'gdrive' : 'local'),
+        ]);
+    }
+
+    if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireAdminPin();
+        $body = readJsonBody();
+        $current = loadSettings();
+
+        if (array_key_exists('active_batch', $body)) {
+            $rawBatch = trim((string) $body['active_batch']);
+            if ($rawBatch === '' || mb_strlen($rawBatch) > 64) {
+                jsonResponse(['error' => 'Nama batch wajib diisi (maks 64 karakter, contoh: batch-02).'], 422);
+            }
+            $current['active_batch'] = sanitizeBatchName($rawBatch);
+        }
+
+        if (array_key_exists('r2_upload_mode', $body)) {
+            $mode = strtolower(trim((string) $body['r2_upload_mode']));
+            if (!in_array($mode, ['proxy', 'direct'], true)) {
+                jsonResponse(['error' => 'Mode upload R2 harus "proxy" atau "direct".'], 422);
+            }
+            $current['r2_upload_mode'] = $mode;
+        }
+
+        saveSettings($current);
+        $saved = loadSettings();
+
+        jsonResponse([
+            'ok' => true,
+            'settings' => $saved,
+        ]);
+    }
+
+    if ($action === 'check_duplicate' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $workerId = normalizeWorkerId((string) ($body['worker_id'] ?? ''));
+        $filename = trim((string) ($body['filename'] ?? ''));
+        $totalBytes = (int) ($body['total_bytes'] ?? 0);
+        $taskName = trim((string) ($body['task_name'] ?? ''));
+
+        $existing = findDuplicateSubmission($workerId, $filename, $totalBytes, $taskName);
+        jsonResponse([
+            'duplicate' => $existing !== null,
+            'existing' => $existing,
+        ]);
+    }
+
+    if ($action === 'r2_session_status' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        $sessionId = trim((string) ($_GET['upload_session_id'] ?? ''));
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            jsonResponse(['error' => 'Invalid session ID.'], 422);
+        }
+        $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
+        if (!is_file($sessionFile)) {
+            jsonResponse(['expired' => true, 'parts' => []]);
+        }
+        $session = json_decode((string) file_get_contents($sessionFile), true);
+        if (!is_array($session) || ($session['status'] ?? '') !== 'uploading') {
+            jsonResponse(['expired' => true, 'parts' => []]);
+        }
+        $driver = (string) ($session['driver'] ?? '');
+        if (!in_array($driver, ['r2_proxy', 'r2_direct'], true)) {
+            jsonResponse(['expired' => true, 'parts' => []]);
+        }
+
+        $partsMap = is_array($session['uploaded_parts'] ?? null) ? $session['uploaded_parts'] : [];
+
+        // Optionally verify live parts from R2 when configured
+        $r2 = createR2Client();
+        if ($r2->isConfigured() && !empty($session['r2_object_key']) && !empty($session['r2_upload_id'])) {
+            try {
+                $remoteParts = $r2->listParts((string) $session['r2_object_key'], (string) $session['r2_upload_id']);
+                foreach ($remoteParts as $pNum => $etag) {
+                    $partsMap[(string) $pNum] = $etag;
+                }
+            } catch (Throwable) {
+                // Fall back to local session parts if ListParts isn't permitted by token
+            }
+        }
+
+        $partsList = [];
+        foreach ($partsMap as $pNum => $etag) {
+            $partsList[] = [
+                'part_number' => (int) $pNum,
+                'etag' => (string) $etag,
+            ];
+        }
+        usort($partsList, static fn(array $a, array $b): int => $a['part_number'] <=> $b['part_number']);
+
+        jsonResponse([
+            'expired' => false,
+            'driver' => $driver,
+            'chunk_size' => (int) ($session['chunk_size'] ?? DEFAULT_CHUNK_SIZE),
+            'total_parts' => (int) ($session['total_parts'] ?? 0),
+            'r2_object_key' => (string) ($session['r2_object_key'] ?? ''),
+            'parts' => $partsList,
+        ]);
+    }
+
+    if ($action === 'r2_presign_part' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $body = readJsonBody();
+        $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
+        $partNumber = (int) ($body['part_number'] ?? 0);
+
+        if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
+            jsonResponse(['error' => 'Invalid session ID.'], 422);
+        }
+        $sessionFile = SESSIONS_DIR . "/{$sessionId}.json";
+        if (!is_file($sessionFile)) {
+            jsonResponse(['error' => 'Upload session not found.'], 404);
+        }
+        $session = json_decode((string) file_get_contents($sessionFile), true);
+        if (!is_array($session) || ($session['driver'] ?? '') !== 'r2_direct' || ($session['status'] ?? '') !== 'uploading') {
+            jsonResponse(['error' => 'Upload session is not active for R2 direct upload.'], 422);
+        }
+        if ($partNumber < 1 || $partNumber > (int) ($session['total_parts'] ?? 0)) {
+            jsonResponse(['error' => 'Part number out of range.'], 422);
+        }
+
+        $r2 = createR2Client();
+        if (!$r2->isConfigured()) {
+            jsonResponse(['error' => 'Cloudflare R2 belum dikonfigurasi di server.'], 500);
+        }
+
+        $url = $r2->presignUploadPartUrl(
+            (string) $session['r2_object_key'],
+            (string) $session['r2_upload_id'],
+            $partNumber,
+            900
+        );
+
+        jsonResponse([
+            'part_number' => $partNumber,
+            'url' => $url,
+        ]);
+    }
+
     if ($action === 'init' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $body = readJsonBody();
+
+        $rawWorkerId = trim((string) ($body['worker_id'] ?? $body['custom_id'] ?? ''));
+        $workerId = '';
+        if ($rawWorkerId !== '') {
+            if (preg_match('/^([A-Za-z]+)[\s\-_]*(\d+)$/', $rawWorkerId, $idParts)) {
+                $workerId = strtoupper($idParts[1]) . '-' . str_pad((string) ((int) $idParts[2]), 3, '0', STR_PAD_LEFT);
+            } else {
+                $workerId = normalizeWorkerId($rawWorkerId);
+            }
+            if (!preg_match('/^[A-Z0-9][A-Z0-9\-_]{0,63}$/', $workerId)) {
+                jsonResponse(['error' => 'Format Worker ID tidak valid (contoh: KK-021).'], 422);
+            }
+        }
 
         $fullName = trim((string) ($body['full_name'] ?? ''));
         $recordLocation = trim((string) ($body['record_location'] ?? ''));
@@ -299,6 +675,16 @@ try {
         $taskName = trim((string) ($body['task_name'] ?? ''));
         $durationText = trim((string) ($body['duration_text'] ?? ''));
         $durationSeconds = (int) ($body['duration_seconds'] ?? 0);
+        $videoWidth = max(0, (int) ($body['video_width'] ?? 0));
+        $videoHeight = max(0, (int) ($body['video_height'] ?? 0));
+        $videoFps = round(max(0.0, min(240.0, (float) ($body['video_fps'] ?? 0))), 2);
+        $hasAudio = array_key_exists('has_audio', $body) && $body['has_audio'] !== null
+            ? (bool) $body['has_audio']
+            : null;
+        $isHdr = (bool) ($body['is_hdr'] ?? false);
+        $hdrFormat = mb_substr(trim((string) ($body['hdr_format'] ?? '')), 0, 64);
+        $videoCodec = mb_substr(trim((string) ($body['video_codec'] ?? '')), 0, 64);
+        $recordedAtSource = mb_substr(trim((string) ($body['recorded_at_source'] ?? '')), 0, 32);
         $filename = trim((string) ($body['filename'] ?? 'video.mp4'));
         $contentType = trim((string) ($body['content_type'] ?? 'video/mp4'));
         $totalBytes = (int) ($body['total_bytes'] ?? 0);
@@ -333,6 +719,9 @@ try {
             $contentType = 'video/mp4';
         }
 
+        $settings = loadSettings();
+        $activeBatch = $settings['active_batch'];
+        $safeOriginalFilename = sanitizeOriginalFilename($filename, $ext);
         $dateFolder = gmdate('Y-m-d');
         $taskSlug = slugify($taskName, 'task');
         $nameSlug = slugify($fullName, 'contributor');
@@ -341,8 +730,90 @@ try {
         $cleanFilename = "{$nameSlug}_{$shortId}.{$ext}";
         $taskCategory = TasksCatalog::findCategory($taskName) ?? 'General';
 
+        $r2 = createR2Client();
         $drive = createDriveClient();
         ensureDir(SESSIONS_DIR);
+
+        if ($r2->isConfigured()) {
+            if ($workerId === '') {
+                jsonResponse(['error' => 'Worker ID wajib diisi untuk upload ke Cloudflare R2 (contoh: KK-021).'], 422);
+            }
+
+            // Structure required by 1618: batch / person / activity / original_filename
+            $r2ObjectKey = "{$activeBatch}/{$workerId}/{$taskName}/{$safeOriginalFilename}";
+            $r2Driver = $settings['r2_upload_mode'] === 'direct' ? 'r2_direct' : 'r2_proxy';
+
+            $uploadId = $r2->createMultipartUpload($r2ObjectKey, $contentType, [
+                'batch' => $activeBatch,
+                'worker-id' => $workerId,
+                'activity' => $taskName,
+                'task-category' => $taskCategory,
+                'device-model' => $deviceModel,
+                'city' => $city,
+                'duration-seconds' => (string) max(0, $durationSeconds),
+                'resolution' => ($videoWidth > 0 && $videoHeight > 0) ? "{$videoWidth}x{$videoHeight}" : '',
+                'fps' => $videoFps > 0 ? (string) $videoFps : '',
+                'has-audio' => $hasAudio === null ? 'unknown' : ($hasAudio ? 'yes' : 'no'),
+                'is-hdr' => $isHdr ? 'yes' : 'no',
+                'codec' => $videoCodec,
+            ]);
+
+            $session = [
+                'id' => $sessionId,
+                'driver' => $r2Driver,
+                'status' => 'uploading',
+                'created_at' => gmdate('c'),
+                'batch' => $activeBatch,
+                'worker_id' => $workerId,
+                'custom_id' => $workerId,
+                'full_name' => $fullName,
+                'record_location' => $recordLocation,
+                'city' => $city,
+                'device_model' => $deviceModel,
+                'working_business' => $workingBusiness,
+                'utc_offset' => $utcOffset,
+                'session_start_local' => $sessionStartLocal,
+                'recorded_at_source' => $recordedAtSource,
+                'task_category' => $taskCategory,
+                'task_name' => $taskName,
+                'duration_seconds' => max(0, $durationSeconds),
+                'duration_text' => $durationText !== '' ? $durationText : formatDuration(max(0, $durationSeconds)),
+                'video_width' => $videoWidth,
+                'video_height' => $videoHeight,
+                'video_fps' => $videoFps,
+                'has_audio' => $hasAudio,
+                'is_hdr' => $isHdr,
+                'hdr_format' => $hdrFormat,
+                'video_codec' => $videoCodec,
+                'original_filename' => $safeOriginalFilename,
+                'drive_filename' => $safeOriginalFilename,
+                'r2_bucket' => $r2->getBucket(),
+                'r2_object_key' => $r2ObjectKey,
+                'r2_upload_id' => $uploadId,
+                'uploaded_parts' => [],
+                'content_type' => $contentType,
+                'total_bytes' => $totalBytes,
+                'chunk_size' => $chunkSize,
+                'total_parts' => $totalParts,
+            ];
+
+            file_put_contents(
+                SESSIONS_DIR . "/{$sessionId}.json",
+                json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                LOCK_EX
+            );
+
+            jsonResponse([
+                'upload_session_id' => $sessionId,
+                'driver' => $r2Driver,
+                'chunk_size' => $chunkSize,
+                'total_parts' => $totalParts,
+                'batch' => $activeBatch,
+                'worker_id' => $workerId,
+                'r2_bucket' => $r2->getBucket(),
+                'r2_object_key' => $r2ObjectKey,
+            ]);
+        }
 
         if ($drive->isConfigured()) {
             $rootId = $drive->getRootFolderId() !== '' ? $drive->getRootFolderId() : null;
@@ -362,6 +833,9 @@ try {
                 'driver' => 'gdrive_resumable',
                 'status' => 'uploading',
                 'created_at' => gmdate('c'),
+                'batch' => $activeBatch,
+                'worker_id' => $workerId,
+                'custom_id' => $workerId,
                 'full_name' => $fullName,
                 'record_location' => $recordLocation,
                 'city' => $city,
@@ -369,11 +843,19 @@ try {
                 'working_business' => $workingBusiness,
                 'utc_offset' => $utcOffset,
                 'session_start_local' => $sessionStartLocal,
+                'recorded_at_source' => $recordedAtSource,
                 'task_category' => $taskCategory,
                 'task_name' => $taskName,
                 'duration_seconds' => max(0, $durationSeconds),
                 'duration_text' => $durationText !== '' ? $durationText : formatDuration(max(0, $durationSeconds)),
-                'original_filename' => $filename,
+                'video_width' => $videoWidth,
+                'video_height' => $videoHeight,
+                'video_fps' => $videoFps,
+                'has_audio' => $hasAudio,
+                'is_hdr' => $isHdr,
+                'hdr_format' => $hdrFormat,
+                'video_codec' => $videoCodec,
+                'original_filename' => $safeOriginalFilename,
                 'drive_filename' => $cleanFilename,
                 'drive_folder_path' => "{$taskCategory}/{$taskName}",
                 'content_type' => $contentType,
@@ -384,7 +866,8 @@ try {
 
             file_put_contents(
                 SESSIONS_DIR . "/{$sessionId}.json",
-                json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                LOCK_EX
             );
 
             jsonResponse([
@@ -393,24 +876,44 @@ try {
                 'resumable_uri' => $resumableUri,
                 'chunk_size' => $chunkSize,
                 'total_parts' => $totalParts,
+                'batch' => $activeBatch,
+                'worker_id' => $workerId,
                 'drive_filename' => $cleanFilename,
             ]);
         }
 
-        // Local fallback when Google Drive credentials are not yet configured
-        $objectKey = "fasttrack/{$dateFolder}/{$taskSlug}/{$cleanFilename}";
+        // Local fallback when neither R2 nor Google Drive credentials are configured
+        $localWorkerSegment = $workerId !== '' ? $workerId : $nameSlug;
+        $objectKey = "{$activeBatch}/{$localWorkerSegment}/{$taskSlug}/{$safeOriginalFilename}";
         $session = [
             'id' => $sessionId,
             'driver' => 'server_chunks',
             'status' => 'uploading',
             'created_at' => gmdate('c'),
+            'batch' => $activeBatch,
+            'worker_id' => $workerId,
+            'custom_id' => $workerId,
             'full_name' => $fullName,
+            'record_location' => $recordLocation,
+            'city' => $city,
+            'device_model' => $deviceModel,
+            'working_business' => $workingBusiness,
+            'utc_offset' => $utcOffset,
+            'session_start_local' => $sessionStartLocal,
+            'recorded_at_source' => $recordedAtSource,
             'task_category' => $taskCategory,
             'task_name' => $taskName,
             'duration_seconds' => max(0, $durationSeconds),
             'duration_text' => $durationText !== '' ? $durationText : formatDuration(max(0, $durationSeconds)),
-            'original_filename' => $filename,
-            'drive_filename' => $cleanFilename,
+            'video_width' => $videoWidth,
+            'video_height' => $videoHeight,
+            'video_fps' => $videoFps,
+            'has_audio' => $hasAudio,
+            'is_hdr' => $isHdr,
+            'hdr_format' => $hdrFormat,
+            'video_codec' => $videoCodec,
+            'original_filename' => $safeOriginalFilename,
+            'drive_filename' => $safeOriginalFilename,
             'object_key' => $objectKey,
             'content_type' => $contentType,
             'total_bytes' => $totalBytes,
@@ -420,7 +923,8 @@ try {
 
         file_put_contents(
             SESSIONS_DIR . "/{$sessionId}.json",
-            json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
         );
 
         jsonResponse([
@@ -428,6 +932,8 @@ try {
             'driver' => 'server_chunks',
             'chunk_size' => $chunkSize,
             'total_parts' => $totalParts,
+            'batch' => $activeBatch,
+            'worker_id' => $workerId,
         ]);
     }
 
@@ -444,14 +950,42 @@ try {
         }
 
         $session = json_decode((string) file_get_contents($sessionFile), true);
-        if (!is_array($session) || ($session['driver'] ?? '') !== 'server_chunks' || ($session['status'] ?? '') !== 'uploading') {
-            jsonResponse(['error' => 'Upload session is not active for server chunks.'], 422);
+        $driver = is_array($session) ? (string) ($session['driver'] ?? '') : '';
+        if (!is_array($session) || !in_array($driver, ['r2_proxy', 'server_chunks'], true) || ($session['status'] ?? '') !== 'uploading') {
+            jsonResponse(['error' => 'Upload session is not active for chunk upload.'], 422);
         }
         if ($partNumber < 1 || $partNumber > (int) $session['total_parts']) {
             jsonResponse(['error' => 'Part number out of range.'], 422);
         }
         if (!isset($_FILES['chunk']) || $_FILES['chunk']['error'] !== UPLOAD_ERR_OK) {
             jsonResponse(['error' => 'Chunk upload failed.'], 422);
+        }
+
+        if ($driver === 'r2_proxy') {
+            $r2 = createR2Client();
+            if (!$r2->isConfigured()) {
+                jsonResponse(['error' => 'Cloudflare R2 belum dikonfigurasi di server.'], 500);
+            }
+
+            $etag = $r2->uploadPartFromFile(
+                (string) $session['r2_object_key'],
+                (string) $session['r2_upload_id'],
+                $partNumber,
+                (string) $_FILES['chunk']['tmp_name']
+            );
+
+            updateSessionFileLocked($sessionFile, static function (array $s) use ($partNumber, $etag): array {
+                if (!isset($s['uploaded_parts']) || !is_array($s['uploaded_parts'])) {
+                    $s['uploaded_parts'] = [];
+                }
+                $s['uploaded_parts'][(string) $partNumber] = $etag;
+                return $s;
+            });
+
+            jsonResponse([
+                'part_number' => $partNumber,
+                'etag' => $etag,
+            ]);
         }
 
         $chunkDir = LOCAL_STORAGE_DIR . "/chunks/{$sessionId}";
@@ -469,6 +1003,7 @@ try {
         $sessionId = trim((string) ($body['upload_session_id'] ?? ''));
         $driveFileId = trim((string) ($body['drive_file_id'] ?? ''));
         $driveWebViewLink = trim((string) ($body['drive_web_view_link'] ?? ''));
+        $clientParts = is_array($body['parts'] ?? null) ? $body['parts'] : [];
 
         if (!preg_match('/^[a-f0-9\-]{36}$/', $sessionId)) {
             jsonResponse(['error' => 'Invalid session ID.'], 422);
@@ -483,7 +1018,51 @@ try {
             jsonResponse(['error' => 'Upload session already completed or inactive.'], 422);
         }
 
-        if ($session['driver'] === 'gdrive_resumable') {
+        $driver = (string) ($session['driver'] ?? '');
+        $r2Etag = '';
+        $r2Bucket = (string) ($session['r2_bucket'] ?? '');
+        $r2Key = (string) ($session['r2_object_key'] ?? '');
+
+        if ($driver === 'r2_proxy' || $driver === 'r2_direct') {
+            $r2 = createR2Client();
+            if (!$r2->isConfigured()) {
+                jsonResponse(['error' => 'Cloudflare R2 belum dikonfigurasi di server.'], 500);
+            }
+
+            $partsMap = [];
+            if (is_array($session['uploaded_parts'] ?? null)) {
+                foreach ($session['uploaded_parts'] as $pNum => $etag) {
+                    $num = (int) $pNum;
+                    if ($num >= 1 && trim((string) $etag) !== '') {
+                        $partsMap[$num] = trim((string) $etag);
+                    }
+                }
+            }
+            foreach ($clientParts as $cp) {
+                if (!is_array($cp)) {
+                    continue;
+                }
+                $num = (int) ($cp['part_number'] ?? 0);
+                $etag = trim((string) ($cp['etag'] ?? ''));
+                if ($num >= 1 && $etag !== '') {
+                    $partsMap[$num] = $etag;
+                }
+            }
+
+            $totalParts = (int) ($session['total_parts'] ?? 0);
+            for ($i = 1; $i <= $totalParts; $i++) {
+                if (!isset($partsMap[$i])) {
+                    jsonResponse(['error' => "Bagian upload part {$i} dari {$totalParts} belum lengkap. Silakan coba Lanjutkan Upload."], 422);
+                }
+            }
+
+            $completed = $r2->completeMultipartUpload(
+                $r2Key,
+                (string) $session['r2_upload_id'],
+                $partsMap
+            );
+            $r2Etag = $completed['etag'];
+        } elseif ($driver === 'gdrive_resumable') {
             if ($driveFileId === '') {
                 jsonResponse(['error' => 'Missing Google Drive file ID.'], 422);
             }
@@ -521,11 +1100,26 @@ try {
         $session['completed_at'] = gmdate('c');
         $session['drive_file_id'] = $driveFileId;
         $session['drive_url'] = $driveWebViewLink;
-        file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $session['r2_etag'] = $r2Etag;
+        file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+
+        $workerId = (string) ($session['worker_id'] ?? $session['custom_id'] ?? '');
+        $batch = (string) ($session['batch'] ?? FALLBACK_DEFAULT_BATCH);
+        $recordUrl = $driveWebViewLink;
+        if ($recordUrl === '') {
+            if ($driver === 'r2_proxy' || $driver === 'r2_direct') {
+                $recordUrl = "r2://{$r2Bucket}/{$r2Key}";
+            } else {
+                $recordUrl = 'storage/' . ltrim((string) ($session['object_key'] ?? ''), '/');
+            }
+        }
 
         $record = [
             'id' => $session['id'],
             'created_at' => $session['completed_at'],
+            'batch' => $batch,
+            'custom_id' => $workerId,
+            'worker_id' => $workerId,
             'full_name' => $session['full_name'],
             'record_location' => $session['record_location'] ?? '',
             'city' => $session['city'] ?? '',
@@ -533,16 +1127,27 @@ try {
             'working_business' => $session['working_business'] ?? 'no',
             'utc_offset' => $session['utc_offset'] ?? '+08:00',
             'session_start_local' => $session['session_start_local'] ?? '',
+            'recorded_at_source' => $session['recorded_at_source'] ?? '',
             'task_category' => $session['task_category'],
             'task_name' => $session['task_name'],
             'duration_seconds' => $session['duration_seconds'],
             'duration_text' => $session['duration_text'],
+            'video_width' => (int) ($session['video_width'] ?? 0),
+            'video_height' => (int) ($session['video_height'] ?? 0),
+            'video_fps' => (float) ($session['video_fps'] ?? 0),
+            'has_audio' => array_key_exists('has_audio', $session) ? $session['has_audio'] : null,
+            'is_hdr' => (bool) ($session['is_hdr'] ?? false),
+            'hdr_format' => (string) ($session['hdr_format'] ?? ''),
+            'video_codec' => (string) ($session['video_codec'] ?? ''),
             'total_bytes' => $session['total_bytes'],
             'original_filename' => $session['original_filename'],
             'drive_filename' => $session['drive_filename'] ?? $session['original_filename'],
             'drive_file_id' => $driveFileId,
-            'drive_url' => $driveWebViewLink !== '' ? $driveWebViewLink : ('storage/' . ltrim((string) ($session['object_key'] ?? ''), '/')),
-            'driver' => $session['driver'],
+            'drive_url' => $recordUrl,
+            'r2_bucket' => $r2Bucket,
+            'r2_key' => $r2Key,
+            'r2_etag' => $r2Etag,
+            'driver' => $driver,
         ];
 
         ensureDir(DATA_DIR);
@@ -569,8 +1174,15 @@ try {
             if (is_file($sessionFile)) {
                 $session = json_decode((string) file_get_contents($sessionFile), true);
                 if (is_array($session) && ($session['status'] ?? '') === 'uploading') {
+                    $driver = (string) ($session['driver'] ?? '');
+                    if (($driver === 'r2_proxy' || $driver === 'r2_direct') && !empty($session['r2_object_key']) && !empty($session['r2_upload_id'])) {
+                        $r2 = createR2Client();
+                        if ($r2->isConfigured()) {
+                            $r2->abortMultipartUpload((string) $session['r2_object_key'], (string) $session['r2_upload_id']);
+                        }
+                    }
                     $session['status'] = 'aborted';
-                    file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                    file_put_contents($sessionFile, json_encode($session, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
                 }
             }
         }
@@ -756,7 +1368,13 @@ try {
             jsonResponse(['error' => 'Rekaman tidak ditemukan.'], 404);
         }
 
-        if (($found['driver'] ?? '') === 'gdrive_resumable' && !empty($found['drive_file_id'])) {
+        $foundDriver = (string) ($found['driver'] ?? '');
+        if (($foundDriver === 'r2_proxy' || $foundDriver === 'r2_direct') && !empty($found['r2_key'])) {
+            $r2 = createR2Client();
+            if ($r2->isConfigured()) {
+                $r2->deleteObject((string) $found['r2_key']);
+            }
+        } elseif ($foundDriver === 'gdrive_resumable' && !empty($found['drive_file_id'])) {
             $drive = createDriveClient();
             if ($drive->isConfigured()) {
                 $drive->deleteFile((string) $found['drive_file_id']);

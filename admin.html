@@ -183,6 +183,45 @@
     <!-- Dashboard Content -->
     <div id="dashboardView" class="hidden space-y-5">
 
+      <!-- Cloudflare R2 & Active Batch Control Bar -->
+      <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="r2StatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <div class="min-w-0">
+            <p id="r2StatusTitle" class="text-xs font-semibold text-slate-800 truncate">Memuat status storage...</p>
+            <p id="r2StatusSubtitle" class="text-[11px] text-slate-500 truncate">Path target: batch-02 / WorkerID / Activity / NamaFileAsli</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1.5 text-xs text-slate-600">
+            <span class="font-medium">Batch Aktif:</span>
+            <input
+              id="activeBatchInput"
+              type="text"
+              maxlength="64"
+              placeholder="batch-02"
+              class="w-32 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7]"
+            />
+          </label>
+          <select
+            id="r2UploadModeSelect"
+            title="Mode upload ke Cloudflare R2"
+            class="border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:outline-none focus:border-[#0284c7]"
+          >
+            <option value="proxy">Mode: Proxy PHP (Tanpa CORS)</option>
+            <option value="direct">Mode: Direct R2 (Butuh CORS)</option>
+          </select>
+          <button
+            id="saveSettingsBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl btn-primary-gradient text-xs font-semibold text-white shadow-2xs"
+          >
+            Simpan Batch
+          </button>
+          <span id="settingsSavedHint" class="hidden text-[11px] font-medium text-emerald-600">Tersimpan ✓</span>
+        </div>
+      </div>
+
       <!-- KPI Summary Cards -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
@@ -651,6 +690,27 @@
     </div>
   </div>
 
+  <!-- Video Detail Modal -->
+  <div id="videoDetailModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="vdTitle" class="text-sm font-semibold text-slate-900 truncate">Detail Video</h3>
+          <p id="vdSubtitle" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+        <button id="closeVideoDetailBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs shrink-0" aria-label="Tutup">
+          ✕
+        </button>
+      </div>
+      <div id="vdBody" class="p-5 overflow-y-auto space-y-4 text-xs"></div>
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+        <button id="closeVideoDetailFooterBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (() => {
       const SESSION_PIN_KEY = 'fasttrack_admin_pin_v1';
@@ -954,6 +1014,36 @@
           const origName = r.original_filename || r.drive_filename || '';
           const isDone = Boolean(r.is_done);
           const customId = r.custom_id || '';
+          const isR2 = r.driver === 'r2_proxy' || r.driver === 'r2_direct';
+          const vw = Number(r.video_width) || 0;
+          const vh = Number(r.video_height) || 0;
+          const vfps = Number(r.video_fps) || 0;
+          const minDim = (vw > 0 && vh > 0) ? Math.min(vw, vh) : 0;
+
+          const specPills = [];
+          if (r.batch) {
+            specPills.push(`<span class="px-1.5 py-0.5 rounded bg-sky-50 text-[#0369a1] border border-sky-200/70 font-medium">${esc(r.batch)}</span>`);
+          }
+          if (vw > 0 && vh > 0) {
+            const resCls = minDim >= 1080 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70' : 'bg-red-50 text-red-700 border-red-200/70';
+            specPills.push(`<span class="px-1.5 py-0.5 rounded border ${resCls}">${minDim}p</span>`);
+          }
+          if (vfps > 0) {
+            const fpsText = Number.isInteger(vfps) ? `${vfps}fps` : `${vfps.toFixed(2).replace(/\.00$/, '')}fps`;
+            const fpsOk = (vfps >= 28.5 && vfps <= 31.5) || (vfps >= 57.0 && vfps <= 63.0);
+            const fpsCls = fpsOk ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70' : 'bg-red-50 text-red-700 border-red-200/70';
+            specPills.push(`<span class="px-1.5 py-0.5 rounded border ${fpsCls}">${esc(fpsText)}</span>`);
+          }
+          if (r.is_hdr === true) {
+            specPills.push('<span class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200/70 font-semibold">HDR</span>');
+          } else if (r.video_codec) {
+            specPills.push('<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">SDR</span>');
+          }
+          if (r.has_audio === true) {
+            specPills.push('<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70">Audio</span>');
+          } else if (r.has_audio === false) {
+            specPills.push('<span class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200/70 font-semibold">Mute</span>');
+          }
 
           return `
             <tr class="${isDone ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-sky-50/40'} transition-colors">
@@ -986,7 +1076,8 @@
               <td class="px-4 py-3.5">
                 <div class="font-semibold text-slate-900">${esc(r.full_name)}</div>
                 ${r.device_model ? `<div class="text-[11px] text-slate-500">${esc(r.device_model)}</div>` : ''}
-                ${origName ? `<div class="text-[11px] text-slate-400 truncate max-w-[180px]" title="${esc(origName)}">${esc(origName)}</div>` : ''}
+                ${origName ? `<div class="text-[11px] text-slate-400 truncate max-w-[200px]" title="${esc(origName)}">${esc(origName)}</div>` : ''}
+                ${specPills.length > 0 ? `<div class="flex flex-wrap gap-1 mt-1 text-[10px]">${specPills.join('')}</div>` : ''}
               </td>
               <td class="px-4 py-3.5">
                 <div class="font-medium text-slate-800">${esc(r.task_name)}</div>
@@ -1013,7 +1104,24 @@
               </td>
               <td class="px-4 py-3.5 whitespace-nowrap text-right">
                 <div class="inline-flex items-center gap-1.5">
-                  ${r.preview_url ? `
+                  <button
+                    type="button"
+                    data-detail-id="${esc(r.id)}"
+                    title="Lihat detail teknis & metadata video"
+                    class="px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50/70 text-[#0369a1] hover:bg-sky-100 text-[11px] font-semibold"
+                  >
+                    Detail
+                  </button>
+                  ${isR2 && r.r2_key ? `
+                    <button
+                      type="button"
+                      data-copy-url="${esc(r.r2_key)}"
+                      title="Salin path R2: ${esc(r.r2_key)}"
+                      class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-[11px] font-medium"
+                    >
+                      Salin Path R2
+                    </button>
+                  ` : (r.preview_url ? `
                     <button
                       type="button"
                       data-copy-url="${esc(r.preview_url)}"
@@ -1030,7 +1138,7 @@
                     >
                       Buka Drive ↗
                     </a>
-                  ` : '<span class="px-2 py-1 text-[11px] text-slate-400">Tanpa Link</span>'}
+                  ` : '<span class="px-2 py-1 text-[11px] text-slate-400">Tanpa Link</span>')}
                   <button
                     type="button"
                     data-delete-id="${esc(r.id)}"
@@ -1265,7 +1373,128 @@
         }
       });
 
+      const videoDetailModal = document.getElementById('videoDetailModal');
+      const vdTitle = document.getElementById('vdTitle');
+      const vdSubtitle = document.getElementById('vdSubtitle');
+      const vdBody = document.getElementById('vdBody');
+      const closeVideoDetailBtn = document.getElementById('closeVideoDetailBtn');
+      const closeVideoDetailFooterBtn = document.getElementById('closeVideoDetailFooterBtn');
+
+      function closeVideoDetailModal() {
+        videoDetailModal.classList.add('hidden');
+      }
+
+      closeVideoDetailBtn.addEventListener('click', closeVideoDetailModal);
+      closeVideoDetailFooterBtn.addEventListener('click', closeVideoDetailModal);
+      videoDetailModal.addEventListener('click', (e) => {
+        if (e.target === videoDetailModal) closeVideoDetailModal();
+      });
+
+      function openVideoDetailModal(r) {
+        const origName = r.original_filename || r.drive_filename || '(Tanpa nama file)';
+        vdTitle.textContent = origName;
+        vdSubtitle.textContent = `${r.custom_id || 'Tanpa ID'} • ${r.full_name || '-'} • ${r.task_name || '-'}`;
+
+        const vw = Number(r.video_width) || 0;
+        const vh = Number(r.video_height) || 0;
+        const minDim = (vw > 0 && vh > 0) ? Math.min(vw, vh) : 0;
+        const vfps = Number(r.video_fps) || 0;
+        const durSec = parseDurationSeconds(r);
+        const fpsOk = vfps > 0 ? ((vfps >= 28.5 && vfps <= 31.5) || (vfps >= 57.0 && vfps <= 63.0)) : null;
+
+        const sourceLabels = {
+          quicktime_meta: 'Header QuickTime (.MOV)',
+          mp4_mvhd: 'Header MP4 (mvhd)',
+          file_last_modified: 'Waktu File HP (lastModified)',
+        };
+        const recTimeStr = r.session_start_local
+          ? `${r.session_start_local.replace('T', ' ')} (${r.utc_offset || '+08:00'})`
+          : '-';
+        const recSourceStr = sourceLabels[r.recorded_at_source] || (r.recorded_at_source || '-');
+
+        const pill = (ok, okText, failText, neutralText) => {
+          if (ok === true) return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">✓ ${esc(okText)}</span>`;
+          if (ok === false) return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-semibold text-[11px]">✕ ${esc(failText)}</span>`;
+          return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 font-medium text-[11px]">• ${esc(neutralText)}</span>`;
+        };
+
+        const resCheck = minDim > 0 ? minDim >= 1080 : null;
+        const hdrCheck = r.is_hdr === true ? false : (r.video_codec ? true : null);
+        const audioCheck = r.has_audio === true ? true : (r.has_audio === false ? false : null);
+        const durLabel = durSec > 1200 ? '> 20 menit (Long Original)' : (durSec > 0 ? '≤ 20 menit (Prioritas)' : 'Durasi belum tercatat');
+
+        vdBody.innerHTML = `
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Checklist Spesifikasi 1618</p>
+            <div class="flex flex-wrap gap-1.5">
+              ${pill(resCheck, `Resolusi ${vw}×${vh}`, `Di bawah 1080p (${vw}×${vh})`, 'Resolusi belum tercatat')}
+              ${pill(fpsOk, `${vfps} fps`, `FPS ${vfps} (Bukan 30/60)`, 'FPS belum tercatat')}
+              ${pill(hdrCheck, 'SDR (No HDR)', `HDR (${r.hdr_format || 'HDR'})`, 'HDR belum tercatat')}
+              ${pill(audioCheck, 'Ada Suara (Audio)', 'Tanpa Suara (Mute)', 'Audio belum tercatat')}
+              <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg ${durSec > 1200 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-sky-50 border-sky-200 text-[#0369a1]'} border font-medium text-[11px]">${esc(durLabel)}</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5">
+            <div><span class="text-slate-400 block text-[10px]">Resolusi</span><strong class="text-slate-800">${vw > 0 && vh > 0 ? `${vw} × ${vh} (${minDim}p)` : '-'}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Frame Rate (FPS)</span><strong class="text-slate-800">${vfps > 0 ? `${vfps} fps` : '-'}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Durasi</span><strong class="text-slate-800">${esc(r.duration_text || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Ukuran File</span><strong class="text-slate-800">${formatBytes(r.total_bytes || 0)}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Codec Video</span><strong class="text-slate-800">${esc(r.video_codec || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Warna / HDR</span><strong class="text-slate-800">${r.is_hdr ? esc(r.hdr_format || 'HDR') : (r.video_codec ? 'SDR' : '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Track Audio</span><strong class="text-slate-800">${r.has_audio === true ? 'Ada Suara' : (r.has_audio === false ? 'Tanpa Suara' : '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Waktu Upload</span><strong class="text-slate-800">${esc(new Date(r.created_at).toLocaleString('id-ID'))}</strong></div>
+            <div class="col-span-2 pt-1.5 border-t border-slate-200/70">
+              <span class="text-slate-400 block text-[10px]">Jam Dibuat Rekaman (${esc(recSourceStr)})</span>
+              <strong class="text-slate-800 font-mono text-[11px]">${esc(recTimeStr)}</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 bg-white border border-slate-200/80 rounded-2xl p-3.5">
+            <div><span class="text-slate-400 block text-[10px]">Batch</span><strong class="text-slate-800">${esc(r.batch || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Worker ID</span><strong class="text-slate-800">${esc(r.custom_id || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Kontributor</span><strong class="text-slate-800">${esc(r.full_name || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Merk &amp; Tipe HP</span><strong class="text-slate-800">${esc(r.device_model || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Aktivitas</span><strong class="text-slate-800">${esc(r.task_name || '-')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px]">Lokasi &amp; Kota</span><strong class="text-slate-800">${esc([r.record_location, r.city].filter(Boolean).join(', ') || '-')}</strong></div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Storage (${esc(r.driver || '-')})</span>
+              ${(r.r2_key || r.preview_url) ? `
+                <button type="button" id="vdCopyStorageBtn" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-medium text-slate-700">
+                  Salin Path/Link
+                </button>
+              ` : ''}
+            </div>
+            <p class="font-mono text-[11px] text-[#0369a1] break-all">${esc(r.r2_key ? `${r.r2_bucket ? r.r2_bucket + '/' : ''}${r.r2_key}` : (r.preview_url || '-'))}</p>
+          </div>
+        `;
+
+        const copyBtn = document.getElementById('vdCopyStorageBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(r.r2_key || r.preview_url || '');
+              copyBtn.textContent = 'Tersalin ✓';
+              setTimeout(() => { copyBtn.textContent = 'Salin Path/Link'; }, 1500);
+            } catch (_) {}
+          });
+        }
+
+        videoDetailModal.classList.remove('hidden');
+      }
+
       tableBody.addEventListener('click', async (e) => {
+        const detailBtn = e.target.closest('[data-detail-id]');
+        if (detailBtn) {
+          const id = detailBtn.getAttribute('data-detail-id');
+          const row = allRows.find((r) => r.id === id);
+          if (row) openVideoDetailModal(row);
+          return;
+        }
+
         const delBtn = e.target.closest('[data-delete-id]');
         if (delBtn) {
           const id = delBtn.getAttribute('data-delete-id');
@@ -1478,6 +1707,14 @@
                 <div class="inline-flex items-center gap-1.5">
                   <button
                     type="button"
+                    data-w-copy-upload="${esc(w.worker_id)}"
+                    title="Salin link halaman upload khusus worker ini (?id=${esc(w.worker_id)})"
+                    class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold"
+                  >
+                    Link Upload
+                  </button>
+                  <button
+                    type="button"
                     data-w-copy-portal="${esc(w.worker_id)}"
                     title="Salin link halaman sign khusus worker ini"
                     class="px-2.5 py-1.5 rounded-xl bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd] text-[11px] font-semibold"
@@ -1591,6 +1828,19 @@
             saveBtn.disabled = false;
             saveBtn.textContent = old;
           }
+          return;
+        }
+
+        const copyUploadBtn = e.target.closest('[data-w-copy-upload]');
+        if (copyUploadBtn) {
+          const wid = copyUploadBtn.getAttribute('data-w-copy-upload');
+          try {
+            const uploadUrl = new URL(`index.html?id=${encodeURIComponent(wid)}`, window.location.href).href;
+            await navigator.clipboard.writeText(uploadUrl);
+            const old = copyUploadBtn.textContent;
+            copyUploadBtn.textContent = 'Tersalin ✓';
+            setTimeout(() => { copyUploadBtn.textContent = old; }, 1500);
+          } catch (_) {}
           return;
         }
 
@@ -1771,6 +2021,80 @@
         }
       });
 
+      const r2StatusDot = document.getElementById('r2StatusDot');
+      const r2StatusTitle = document.getElementById('r2StatusTitle');
+      const r2StatusSubtitle = document.getElementById('r2StatusSubtitle');
+      const activeBatchInput = document.getElementById('activeBatchInput');
+      const r2UploadModeSelect = document.getElementById('r2UploadModeSelect');
+      const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+      const settingsSavedHint = document.getElementById('settingsSavedHint');
+
+      function renderR2SettingsUi(cfg) {
+        const batch = cfg.active_batch || 'batch-02';
+        activeBatchInput.value = batch;
+        if (cfg.r2_upload_mode === 'direct' || cfg.r2_upload_mode === 'proxy') {
+          r2UploadModeSelect.value = cfg.r2_upload_mode;
+        }
+        if (cfg.r2_configured) {
+          r2StatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+          r2StatusTitle.textContent = `Cloudflare R2 Aktif (${cfg.r2_bucket || 'bucket'})`;
+          r2StatusSubtitle.textContent = `Target: ${batch}/WorkerID/Activity/NamaFileAsli • Mode: ${cfg.r2_upload_mode === 'direct' ? 'Direct Presigned' : 'Proxy PHP'}`;
+        } else if (cfg.gdrive_configured) {
+          r2StatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+          r2StatusTitle.textContent = 'Menunggu Key R2 — Fallback aktif ke Google Drive';
+          r2StatusSubtitle.textContent = `Isi R2_ACCESS_KEY_ID & R2_SECRET_ACCESS_KEY di .env untuk langsung ke R2 (${batch}/...)`;
+        } else {
+          r2StatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
+          r2StatusTitle.textContent = 'Menunggu Key R2 — Fallback aktif ke Storage Lokal';
+          r2StatusSubtitle.textContent = `Isi key R2 di .env agar upload langsung masuk ke ${cfg.r2_bucket || 'bucket R2'} (${batch}/...)`;
+        }
+      }
+
+      async function fetchSettings(pin) {
+        const res = await fetch('api.php?action=settings', {
+          headers: { 'X-Admin-Pin': pin },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderR2SettingsUi(data);
+      }
+
+      saveSettingsBtn.addEventListener('click', async () => {
+        const savedPin = sessionStorage.getItem(SESSION_PIN_KEY) || '';
+        if (!savedPin) return;
+        const batchVal = activeBatchInput.value.trim();
+        if (!batchVal) {
+          alert('Nama batch wajib diisi (contoh: batch-02).');
+          activeBatchInput.focus();
+          return;
+        }
+        saveSettingsBtn.disabled = true;
+        saveSettingsBtn.textContent = 'Menyimpan...';
+        try {
+          const res = await fetch('api.php?action=save_settings', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Admin-Pin': savedPin,
+            },
+            body: JSON.stringify({
+              active_batch: batchVal,
+              r2_upload_mode: r2UploadModeSelect.value,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pengaturan batch.');
+          await fetchSettings(savedPin);
+          settingsSavedHint.classList.remove('hidden');
+          setTimeout(() => settingsSavedHint.classList.add('hidden'), 2000);
+        } catch (err) {
+          alert(err.message || 'Gagal menyimpan pengaturan batch.');
+        } finally {
+          saveSettingsBtn.disabled = false;
+          saveSettingsBtn.textContent = 'Simpan Batch';
+        }
+      });
+
       async function fetchSubmissions(pin) {
         const res = await fetch('api.php?action=submissions', {
           headers: { 'X-Admin-Pin': pin },
@@ -1790,6 +2114,7 @@
         applyFilters();
         setAdminTab(currentAdminTab);
         fetchWorkers(pin).catch(() => {});
+        fetchSettings(pin).catch(() => {});
       }
 
       pinForm.addEventListener('submit', async (e) => {
@@ -1820,13 +2145,16 @@
       });
 
       exportCsvBtn.addEventListener('click', () => {
-        const headers = ['Done', 'ID', 'Waktu', 'Nama', 'HP', 'Kota', 'Usaha Aktif', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Ukuran (Bytes)', 'File Asli', 'Link Drive'];
+        const headers = ['Done', 'Batch', 'ID', 'Waktu Upload', 'Jam Rekaman', 'Nama', 'HP', 'Kota', 'Usaha Aktif', 'Kategori', 'Task', 'Lokasi Rekaman', 'Durasi', 'Resolusi', 'FPS', 'Audio', 'HDR', 'Codec', 'Ukuran (Bytes)', 'File Asli', 'R2 Key', 'Link Storage'];
         const csvLines = [headers.join(',')];
         currentFiltered.forEach((r) => {
+          const resStr = (Number(r.video_width) > 0 && Number(r.video_height) > 0) ? `${r.video_width}x${r.video_height}` : '';
           const vals = [
             r.is_done ? 'Done' : '',
+            r.batch || '',
             r.custom_id || '',
             r.created_at,
+            r.session_start_local ? `${r.session_start_local} (${r.utc_offset || '+08:00'})` : '',
             r.full_name,
             r.device_model || '',
             r.city || '',
@@ -1835,8 +2163,14 @@
             r.task_name,
             r.record_location || '',
             r.duration_text || '',
+            resStr,
+            Number(r.video_fps) > 0 ? r.video_fps : '',
+            r.has_audio === true ? 'Yes' : (r.has_audio === false ? 'No' : ''),
+            r.is_hdr === true ? (r.hdr_format || 'HDR') : (r.video_codec ? 'SDR' : ''),
+            r.video_codec || '',
             r.total_bytes || 0,
             r.original_filename || '',
+            r.r2_key || '',
             r.preview_url || '',
           ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
           csvLines.push(vals.join(','));

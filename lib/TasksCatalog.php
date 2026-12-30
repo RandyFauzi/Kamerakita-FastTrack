@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Skilled trades catalog for Project FastTrack searchable dropdown.
+ * Active Skilled Trades catalog aligned with the client's extended brief
+ * (4 categories, 34 accepted activities, zero duplicates).
  */
 final class TasksCatalog
 {
@@ -14,22 +15,39 @@ final class TasksCatalog
     {
         return [
             [
-                'category' => 'Repairs & DIY',
+                'category' => 'Repairs',
                 'items' => [
                     'Home repair',
                     'Appliance repair',
-                    'Gardening and farming',
-                    'Grafting and plant propagation',
+                    'Smartphone screen replacement',
+                    'Laptop teardowns',
+                    'Bicycle maintenance',
+                    'Bicycle tuning',
                     'Furniture and multi-part assembly',
-                    'Woodworking',
                     'Plumbing',
                     'Electrical work',
-                    'Bicycle maintenance',
                     'Soldering electronics',
+                    'Soldering and microsoldering',
                 ],
             ],
             [
-                'category' => 'Textile & Craft Arts',
+                'category' => 'Workshops & Trades',
+                'items' => [
+                    'Automotive repair and maintenance',
+                    'Tire repair and mounting',
+                    'Small-engine servicing and carburetor cleaning',
+                    'Woodworking',
+                    'Woodworking joinery',
+                    'Construction and woodworking',
+                    'Watch repair',
+                    'Locksmithing and key cutting',
+                    'Laboratory work',
+                    'Lab protocols such as pipetting and titration',
+                    'Assembly line packaging',
+                ],
+            ],
+            [
+                'category' => 'Textile & Crafts',
                 'items' => [
                     'Sewing',
                     'Knitting',
@@ -42,62 +60,12 @@ final class TasksCatalog
                 ],
             ],
             [
-                'category' => 'Professional Trades & Industrial',
-                'items' => [
-                    'Automotive repair and maintenance',
-                    'Warehousing and logistics',
-                    'Construction and woodworking',
-                    'Laboratory work',
-                    'Heavy machinery controls',
-                    'Assembly line packaging',
-                    'Watch repair',
-                    'Leathercrafting',
-                    'Model building',
-                    'Small-engine servicing and carburetor cleaning',
-                    'Bicycle tuning',
-                    'Woodworking joinery',
-                    'Tire repair and mounting',
-                    'Locksmithing and key cutting',
-                    '3D printer troubleshooting',
-                ],
-            ],
-            [
-                'category' => 'Hobbies & Arts',
-                'items' => [
-                    'Drawing',
-                    'Painting',
-                    'Ceramics',
-                    'Playing instruments',
-                    'Model building',
-                    'Outdoor survival and camping',
-                    'Calligraphy',
-                ],
-            ],
-            [
-                'category' => 'Technology & Computing',
-                'items' => [
-                    'Using computers or devices such as audio mixers',
-                    'Product demos',
-                    'VR and AR interaction',
-                    '3D printer setup and maintenance',
-                    'Smartphone screen replacement',
-                    'Laptop teardowns',
-                    'Soldering and microsoldering',
-                    'Camera, lighting, and audio rig setup',
-                    'Printer and copier servicing',
-                    'Network cabling',
-                    'Gaming console refurbishment',
-                ],
-            ],
-            [
-                'category' => 'Specialized & Professional',
+                'category' => 'Skilled Jobs',
                 'items' => [
                     'Professional barista work',
                     'Professional floristry',
                     'Sushi preparation',
-                    'Tea bar work',
                     'Chef and knife work',
-                    'Lab protocols such as pipetting and titration',
                 ],
             ],
         ];
